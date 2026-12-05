@@ -1,0 +1,1238 @@
+/*
+ * Twin Flames package builder: interface.
+ * Needs window.TF_BUILDER_CONFIG (config.js) and window.TFEngine (engine.js).
+ * All client facing copy lives in COPY below. Rule: no hyphens or dashes.
+ */
+(function () {
+  'use strict';
+
+  var cfg = window.TF_BUILDER_CONFIG;
+  var E = window.TFEngine;
+  if (!cfg || !E) return;
+
+  var STORE_KEY = 'tfb_state_v9';
+
+  // Testing: add ?reset=1 to the address to start over, or ?reset=next to clear only the final step choices.
+  var RESET = (function () {
+    var v = null;
+    try {
+      var u = new URL(location.href);
+      v = u.searchParams.get('reset');
+      if (v) { u.searchParams.delete('reset'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+    } catch (e) {}
+    if (v && v !== 'next') { try { sessionStorage.removeItem(STORE_KEY); } catch (e) {} }
+    return v;
+  })();
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var COPY = {
+    welcome: {
+      eyebrow: 'Twin Flames Photo + Film',
+      title: 'Shape your <em>coverage</em>',
+      lede: 'Choose what matters most to you and watch your estimate take shape as you go.',
+      button: 'Build your package',
+      buttonHover: 'Let’s begin',
+      note: 'Takes about two minutes.',
+      stepsTitle: 'How it works',
+      steps: [
+        ['Build your package', 'Choose your coverage and watch your estimate update as you go.'],
+        ['Book a meet and greet', 'Pick a time for a relaxed video call to talk it all through.'],
+        ['Get your package', 'As soon as you book, your package lands in your inbox, and mine.']
+      ],
+      hello: 'Hi {names}. ',
+      fromInquiry: 'Your details from your inquiry are already here, so you can jump right in.'
+    },
+    coverage: {
+      eyebrow: 'Your coverage',
+      title: 'What would you like captured?',
+      lede: 'Start with the heart of it. You can fine tune everything after this.'
+    },
+    budget: {
+      eyebrow: 'Your investment',
+      titles: {
+        both: 'What would you like to invest in photo and video?',
+        photo: 'What would you like to invest in photography?',
+        video: 'What would you like to invest in your film?'
+      },
+      lede: 'This only helps me point you toward a good fit. Every option stays open.'
+    },
+    hours: {
+      eyebrow: 'Your hours',
+      title: 'How many hours of coverage?',
+      lede: 'Choose the length of your day. Everything else builds from here.'
+    },
+    extras: {
+      eyebrow: 'Your extras',
+      title: 'Anything you’d like to add?',
+      lede: 'Choose as many as you like, or none at all.' // used only if extrasIntro is missing
+    },
+    film: {
+      eyebrow: 'Your film',
+      title: 'Which film would you like?',
+      lede: 'Every package comes with a highlight reel. Choose a longer film in its place for more of the story.'
+    },
+    edits: {
+      eyebrow: 'Your add ons',
+      title: 'Any moments you’d like in full?',
+      lede: 'These films keep a part of your day uncut, from the first word to the last.',
+      offerNone: 'Want all four? The full documentary bundle is {bundle}, which saves you {saved}.',
+      offer: 'All four films are {bundle} as the full documentary bundle. Add the rest for {more} more.',
+      offerButton: 'Add all four',
+      have: 'You have the full documentary bundle, which saves you {saved}.',
+      removeButton: 'Remove all'
+    },
+    travel: {
+      eyebrow: 'Your location',
+      yours: 'Your inquiry mentions {place}.'
+    },
+    details: {
+      eyebrow: 'Before we begin',
+      title: 'First, a little about you',
+      lede: 'So I can save your package and send it to you when you’re done.',
+      name1: 'Your name',
+      name2: 'Your partner’s name',
+      email: 'Email',
+      date: 'Wedding date',
+      optional: 'optional',
+      button: 'Start building',
+      buttonHover: 'Let’s go',
+      errName: 'Please add your name.',
+      errEmail: 'Please add an email I can reach you at.',
+      errDate: 'Please choose your wedding date.',
+      errPast: 'That date has already passed. Please check it.'
+    },
+    summary: {
+      eyebrow: 'Your package',
+      title: 'Here’s your package',
+      send: 'Not ready to book? Email me my package',
+      chooseTitle: 'Choose your next step',
+      orEyebrow: 'Or',
+      bookTitle: 'Book now',
+      bookDesc: 'Skip the call and lock in your date. Your contract and invoice come straight to you.',
+      callDesc: 'A relaxed video call to talk through your package and your day.',
+      callPicked: 'Pick a time below. As soon as you book, your package is emailed to you and to me.',
+      bothOptions: 'See both options',
+      switchToCall: 'Rather talk first? Book a meet and greet instead',
+      readyNote: 'Wonderful. I’ll send your contract and invoice to {email}, so you can lock in your date.',
+      remove: 'Remove {item}',
+      sentNote: 'Sent. Your package is on its way to {email}.',
+      bookedNote: 'You’re booked. Your package is on its way to {email}, and I have a copy too. I can’t wait to talk.',
+      total: 'Estimated total',
+      estimateNote: 'This is an estimate. We’ll confirm the details together before anything is final.',
+      payTitle: 'How payments work',
+      payDeposit: 'A {pct}% deposit of {deposit} books your date. The remaining {rest}%, {final}, is due one month before your wedding.',
+      payPlan: 'Prefer smaller payments? Spread it into {n} monthly payments of {per}, starting today and finishing one month before your wedding.',
+      payTravel: 'Travel is added once it’s quoted.',
+      doneEyebrow: 'Your estimate',
+      nextEyebrow: 'Next step',
+      calTitle: 'Book your meet and greet',
+      calFrame: 'Schedule a meet and greet',
+      exit: 'Want to change something? Adjust your package anytime. Your answers are saved.',
+      adjust: 'Adjust my package',
+      backToPackage: 'Back to my package'
+    },
+    included: 'Included',
+    each: ' each',
+    addOne: 'Add one',
+    removeOne: 'Remove one',
+    quoted: 'Quoted separately',
+    continue: 'Continue',
+    continueHover: 'Next',
+    back: 'Back',
+    dockLabel: 'Your estimate',
+    dockEmpty: 'Appears once you choose your hours',
+    dockPending: 'Pricing to come',
+    recommended: 'Recommended for you'
+  };
+
+  // ---------- State ----------
+  var defaults = {
+    coverageChosen: false,
+    budget: null,
+    collection: null,
+    coverage: 'both',
+    additionalPhotographer: 0,
+    additionalVideographer: 0,
+    filmPhotography: false,
+    film: 'highlight',
+    edits: [],
+    bundle: false,
+    travel: null,
+    name1: '',
+    name2: '',
+    email: '',
+    weddingDate: '',
+    location: '',
+    fromInquiry: false,
+    callBooked: false,
+    readyToBook: false,
+    nextChoice: null, // 'call' or 'book' once they pick a next step
+    reachedSummary: false,
+    packageSent: false,
+    hoursSetFor: null, // the budget answer the hours were last preselected from
+    inquiryKey: null,  // the key from their personal link, so activity reports match their inquiry
+    inquiryTravel: null // travel worked out from their inquiry location: {label, price, perPerson}
+  };
+  var state = load();
+  if (RESET === 'next') {
+    state = Object.assign({}, state, { nextChoice: null, readyToBook: false, callBooked: false, packageSent: false });
+  }
+  var current = null; // current step id
+
+  function load() {
+    try {
+      var saved = JSON.parse(sessionStorage.getItem(STORE_KEY) || 'null');
+      if (saved && saved.state) return Object.assign({}, defaults, saved.state);
+    } catch (e) {}
+    return Object.assign({}, defaults);
+  }
+  function save() {
+    try { sessionStorage.setItem(STORE_KEY, JSON.stringify({ state: state, step: current })); } catch (e) {}
+  }
+  function savedStep() {
+    try { return (JSON.parse(sessionStorage.getItem(STORE_KEY) || 'null') || {}).step; } catch (e) { return null; }
+  }
+
+  // ---------- Analytics ----------
+  // Pushes to dataLayer (ready for Google Analytics) and to the Meta pixel only if consent was given.
+  function track(name, props) {
+    props = props || {};
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push(Object.assign({ event: 'tfb_' + name }, props));
+    report(name, props);
+    try {
+      if (typeof window.fbq === 'function' && localStorage.getItem('fbConsentChoice') === 'granted') {
+        window.fbq('trackCustom', 'Builder_' + name, props);
+      }
+    } catch (e) {}
+  }
+
+  // ---------- Activity reports ----------
+  // Every step, change and action goes to cfg.activityUrl with a full copy of their current choices,
+  // so the latest configuration is on file even if they never send or book. Off until activityUrl is set.
+  var SESSION_ID = (function () {
+    try {
+      var id = localStorage.getItem('tfb_session');
+      if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('tfb_session', id); }
+      return id;
+    } catch (e) { return 'nostorage'; }
+  })();
+  function report(name, props) {
+    if (!cfg.activityUrl) return;
+    // Local testing without a real couple's link stays out of your Sheet.
+    if (!state.inquiryKey && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
+    var est = E.estimate(cfg, state);
+    var body = JSON.stringify({
+      session: SESSION_ID, key: state.inquiryKey, event: name, props: props || {}, step: current,
+      at: new Date().toISOString(), total: est.total, plusTravel: est.plusTravel,
+      lines: est.lines.map(function (l) { return { label: l.label, amount: l.amount, quoted: !!l.quoted }; }),
+      choices: state
+    });
+    try {
+      if (navigator.sendBeacon && navigator.sendBeacon(cfg.activityUrl, new Blob([body], { type: 'text/plain' }))) return;
+      fetch(cfg.activityUrl, { method: 'POST', body: body, keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'text/plain' } });
+    } catch (e) {}
+  }
+  var changeTimer = null;
+  function reportChange() { // one report per burst of changes
+    clearTimeout(changeTimer);
+    changeTimer = setTimeout(function () { report('changed'); }, 1500);
+  }
+  window.addEventListener('pagehide', function () { if (changeTimer) { clearTimeout(changeTimer); report('changed'); } report('left'); });
+
+  // ---------- Helpers ----------
+  function h(tag, attrs, children) {
+    var el = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      var v = attrs[k];
+      if (v == null || v === false) return;
+      if (k === 'class') el.className = v;
+      else if (k === 'html') el.innerHTML = v;
+      else if (k === 'text') el.textContent = v;
+      else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? '' : v);
+    });
+    (children || []).forEach(function (c) { if (c) el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return el;
+  }
+
+  function button(label, hover, attrs) {
+    return h('button', Object.assign({ class: 'tfb-btn' }, attrs || {}), [
+      h('span', { class: 'tfb-btn-text', text: label }),
+      h('span', { class: 'tfb-btn-hover', 'aria-hidden': 'true', text: hover || label })
+    ]);
+  }
+
+  var uid = 0;
+  function nextId(p) { uid += 1; return 'tfb-' + p + '-' + uid; }
+
+  // Radio card group. onPick(value, viaPointer) fires on change.
+  function radioGroup(name, legend, options, selected, onPick) {
+    var fs = h('fieldset', { class: 'tfb-options' }, [h('legend', { class: 'tfb-sr', text: legend })]);
+    var lastPointer = 0;
+    options.forEach(function (o) {
+      var id = nextId(name);
+      var input = h('input', { type: 'radio', name: name, id: id, value: o.value });
+      if (o.value === selected) input.checked = true;
+      var label = h('label', { class: 'tfb-option', for: id }, [
+        input,
+        h('span', { class: 'tfb-option-box' }, [
+          h('span', { class: 'tfb-option-text' }, [
+            h('span', { class: 'tfb-option-label', text: o.label }),
+            o.sub ? h('span', { class: 'tfb-option-sub', text: o.sub }) : null,
+            o.desc ? h('span', { class: 'tfb-option-desc', text: o.desc }) : null
+          ]),
+          o.badges && o.badges.length ? h('span', { class: 'tfb-badges' }, o.badges.map(function (b) { return h('span', { class: 'tfb-badge', text: b }); })) : null,
+          o.price ? h('span', { class: 'tfb-option-price', text: o.price }) : null,
+          h('span', { class: 'tfb-radio', 'aria-hidden': 'true' })
+        ])
+      ]);
+      var wasChecked = false;
+      label.addEventListener('pointerdown', function () { lastPointer = Date.now(); wasChecked = input.checked; });
+      input.addEventListener('change', function () {
+        onPick(o.value, Date.now() - lastPointer < 800);
+      });
+      // Clicking the option that's already selected moves on too, same as Continue.
+      input.addEventListener('click', function () {
+        if (wasChecked && Date.now() - lastPointer < 800) { wasChecked = false; onPick(o.value, true); }
+      });
+      fs.appendChild(label);
+    });
+    return fs;
+  }
+
+  // Checkbox card group. onToggle(value, checked) fires on change.
+  function checkGroup(name, legend, options, isChecked, onToggle) {
+    var fs = h('fieldset', { class: 'tfb-options' }, [h('legend', { class: 'tfb-sr', text: legend })]);
+    options.forEach(function (o) {
+      var id = nextId(name);
+      var input = h('input', { type: 'checkbox', name: name, id: id, value: o.value });
+      if (isChecked(o.value)) input.checked = true;
+      var label = h('label', { class: 'tfb-option', for: id }, [
+        input,
+        h('span', { class: 'tfb-option-box' }, [
+          h('span', { class: 'tfb-option-text' }, [
+            h('span', { class: 'tfb-option-label', text: o.label }),
+            o.desc ? h('span', { class: 'tfb-option-desc', text: o.desc }) : null
+          ]),
+          o.price ? h('span', { class: 'tfb-option-price', text: o.price }) : null,
+          h('span', { class: 'tfb-check', 'aria-hidden': 'true' }, [svgCheck()])
+        ])
+      ]);
+      input.addEventListener('change', function () { onToggle(o.value, input.checked); });
+      fs.appendChild(label);
+    });
+    return fs;
+  }
+
+  function svgX() {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', 'M4.5 4.5l7 7M11.5 4.5l-7 7');
+    p.setAttribute('fill', 'none');
+    p.setAttribute('stroke', 'currentColor');
+    p.setAttribute('stroke-width', '1.5');
+    p.setAttribute('stroke-linecap', 'round');
+    svg.appendChild(p);
+    return svg;
+  }
+  function svgCheck() {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    var p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', 'M3 8.5 6.5 12 13 4.5');
+    p.setAttribute('fill', 'none');
+    p.setAttribute('stroke', 'currentColor');
+    p.setAttribute('stroke-width', '1.75');
+    svg.appendChild(p);
+    return svg;
+  }
+
+  // Card with a quantity stepper, for additional team members.
+  function qtyCard(key, label, desc, price, count, max, onChange) {
+    var out = h('output', { 'aria-live': 'polite', text: String(count) });
+    var minus = h('button', { type: 'button', 'aria-label': COPY.removeOne + ' ' + label.toLowerCase() }, [svgIcon('M3 8h10')]);
+    var add = h('button', { type: 'button', 'aria-label': COPY.addOne + ' ' + label.toLowerCase() }, [svgIcon('M3 8h10M8 3v10')]);
+    var card = h('div', { class: 'tfb-option tfb-qty' + (count ? ' is-on' : '') }, [
+      h('div', { class: 'tfb-option-box' }, [
+        h('span', { class: 'tfb-option-text' }, [
+          h('span', { class: 'tfb-option-label', text: label }),
+          h('span', { class: 'tfb-option-desc', text: desc })
+        ]),
+        h('span', { class: 'tfb-option-price', text: price }),
+        h('span', { class: 'tfb-stepper' }, [minus, out, add])
+      ])
+    ]);
+    function set(n) {
+      count = Math.max(0, Math.min(max, n));
+      out.textContent = String(count);
+      minus.disabled = count === 0;
+      add.disabled = count === max;
+      card.classList.toggle('is-on', count > 0);
+      onChange(count);
+    }
+    minus.disabled = count === 0;
+    add.disabled = count === max;
+    minus.addEventListener('click', function () { set(count - 1); });
+    add.addEventListener('click', function () { set(count + 1); });
+    return card;
+  }
+
+  function svgIcon(d) {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', d);
+    p.setAttribute('fill', 'none');
+    p.setAttribute('stroke', 'currentColor');
+    p.setAttribute('stroke-width', '1.5');
+    svg.appendChild(p);
+    return svg;
+  }
+
+  function plus(n) { return '+' + E.formatUSD(n); }
+  function fill(text, values) {
+    return text.replace(/\{(\w+)\}/g, function (_, k) { return values[k]; });
+  }
+
+  // A form with a title, lede, body and Continue button.
+  function stepForm(id, title, lede, body, canContinue) {
+    var cont = button(COPY.continue, COPY.continueHover, { type: 'submit' });
+    cont.disabled = canContinue ? !canContinue() : false;
+    var form = h('form', { novalidate: true, onsubmit: function (e) {
+      e.preventDefault();
+      if (!canContinue || canContinue()) complete(id);
+    } }, [
+      h('h2', { class: 'tfb-title', tabindex: '-1', text: title }),
+      lede ? h('p', { class: 'tfb-lede', text: lede }) : null
+    ].concat(body).concat([h('div', { class: 'tfb-actions' }, [cont])]));
+    form.enableContinue = function () { cont.disabled = canContinue ? !canContinue() : false; };
+    return form;
+  }
+
+  // ---------- Steps ----------
+  var STEPS = [
+    {
+      id: 'welcome',
+      progress: 0,
+      render: function () {
+        return h('div', { class: 'tfb-welcome' }, [
+          h('p', { class: 'tfb-eyebrow', text: COPY.welcome.eyebrow }),
+          h('h1', { class: 'tfb-title', tabindex: '-1', html: COPY.welcome.title }),
+          h('p', { class: 'tfb-lede', text: (firstNames() ? fill(COPY.welcome.hello, { names: firstNames() }) : '') + COPY.welcome.lede }),
+          h('p', { class: 'tfb-steps-title', text: COPY.welcome.stepsTitle }),
+          stepList(1),
+          h('div', { class: 'tfb-welcome-foot' }, [
+            button(COPY.welcome.button, COPY.welcome.buttonHover, { type: 'button', onclick: function () { complete('welcome'); } }),
+            h('p', { class: 'tfb-note', text: state.fromInquiry && aboutComplete(state) ? COPY.welcome.fromInquiry : COPY.welcome.note })
+          ])
+        ]);
+      }
+    },
+    {
+      id: 'about',
+      label: COPY.details.eyebrow,
+      progress: 1,
+      // Skipped when their inquiry already gave us everything.
+      skip: function (s) { return aboutComplete(s); },
+      render: function () {
+        var D = COPY.details;
+        var inputs = {};
+        var errors = {};
+        function field(key, label, type, opts) {
+          opts = opts || {};
+          var id = nextId(key);
+          var errId = id + '-err';
+          var input = h('input', Object.assign({ id: id, name: key, type: type, value: state[key] || '', class: 'tfb-input' }, opts.attrs || {}));
+          var err = h('p', { class: 'tfb-field-error', id: errId, hidden: true });
+          inputs[key] = input;
+          errors[key] = err;
+          input.addEventListener('input', function () {
+            var patch = {}; patch[key] = input.value; setState(patch);
+            if (!err.hidden) showError(key, null);
+          });
+          return h('div', { class: 'tfb-field' + (opts.half ? ' is-half' : '') }, [
+            h('label', { for: id, class: 'tfb-field-label' }, [label, opts.optional ? h('span', { class: 'tfb-optional', text: ' (' + D.optional + ')' }) : null]),
+            input,
+            err
+          ]);
+        }
+        function showError(key, msg) {
+          var err = errors[key], input = inputs[key];
+          err.hidden = !msg;
+          err.textContent = msg || '';
+          if (msg) { input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', err.id); }
+          else { input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); }
+        }
+        function validate() {
+          var bad = [];
+          var name = (state.name1 || '').trim();
+          var email = (state.email || '').trim();
+          showError('name1', name ? null : D.errName); if (!name) bad.push('name1');
+          var okEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+          showError('email', okEmail ? null : D.errEmail); if (!okEmail) bad.push('email');
+          var d = parseDate(state.weddingDate);
+          var msg = !d ? D.errDate : (d < startOfToday() ? D.errPast : null);
+          showError('weddingDate', msg); if (msg) bad.push('weddingDate');
+          if (bad.length) inputs[bad[0]].focus();
+          return !bad.length;
+        }
+        var submit = button(D.button, D.buttonHover, { type: 'submit' });
+        return h('form', { novalidate: true, onsubmit: function (e) {
+          e.preventDefault();
+          if (!validate()) return;
+          track('about_submitted', {});
+          complete('about');
+        } }, [
+          h('h2', { class: 'tfb-title', tabindex: '-1', text: D.title }),
+          h('p', { class: 'tfb-lede', text: D.lede }),
+          h('div', { class: 'tfb-fields' }, [
+            field('name1', D.name1, 'text', { half: true, attrs: { autocomplete: 'given-name' } }),
+            field('name2', D.name2, 'text', { half: true, optional: true, attrs: { autocomplete: 'off' } }),
+            field('email', D.email, 'email', { attrs: { autocomplete: 'email', inputmode: 'email' } }),
+            field('weddingDate', D.date, 'date', { half: true, attrs: { min: isoDate(new Date()) } })
+          ]),
+          h('div', { class: 'tfb-actions' }, [submit])
+        ]);
+      }
+    },
+    {
+      id: 'coverage',
+      label: COPY.coverage.eyebrow,
+      progress: 2,
+      render: function () {
+        var cont = button(COPY.continue, COPY.continueHover, { type: 'submit' });
+        cont.disabled = !state.coverageChosen;
+        return h('form', { novalidate: true, onsubmit: function (e) { e.preventDefault(); if (state.coverageChosen) complete('coverage'); } }, [
+          h('h2', { class: 'tfb-title', tabindex: '-1', text: COPY.coverage.title }),
+          h('p', { class: 'tfb-lede', text: COPY.coverage.lede }),
+          radioGroup('coverage', COPY.coverage.title,
+            E.coverageChoices(cfg).map(function (c) { return { value: c.id, label: c.label, desc: c.desc }; }),
+            state.coverageChosen ? state.coverage : null,
+            function (value, viaPointer) {
+              var patch = { coverage: value, coverageChosen: true };
+              // Budget ranges differ by coverage, so an answer from another set no longer applies.
+              if (value !== state.coverage) patch.budget = null;
+              setState(patch);
+              cont.disabled = false;
+              if (viaPointer) autoAdvance('coverage');
+            }),
+          h('div', { class: 'tfb-actions' }, [cont])
+        ]);
+      }
+    },
+    {
+      id: 'budget',
+      label: COPY.budget.eyebrow,
+      progress: 3,
+      skip: function (s) { return !E.budgetSet(cfg, s.coverage); },
+      render: function () {
+        var set = E.budgetSet(cfg, state.coverage);
+        // Start on the range most couples choose, so Continue is ready.
+        if (!state.budget && set.preselect) setState({ budget: set.preselect });
+        var cont = button(COPY.continue, COPY.continueHover, { type: 'submit' });
+        cont.disabled = !state.budget;
+        return h('form', { novalidate: true, onsubmit: function (e) { e.preventDefault(); if (state.budget) complete('budget'); } }, [
+          h('h2', { class: 'tfb-title', tabindex: '-1', text: budgetTitle() }),
+          h('p', { class: 'tfb-lede', text: COPY.budget.lede }),
+          radioGroup('budget', budgetTitle(),
+            set.options.map(function (b) { return { value: b.id, label: b.label }; }),
+            state.budget,
+            function (value, viaPointer) {
+              setState({ budget: value });
+              cont.disabled = false;
+              if (viaPointer) autoAdvance('budget');
+            }),
+          set.anchor ? h('p', { class: 'tfb-anchor', text: set.anchor }) : null,
+          h('div', { class: 'tfb-actions' }, [cont])
+        ]);
+      }
+    },
+    {
+      id: 'hours',
+      label: COPY.hours.eyebrow,
+      progress: 4,
+      render: function () {
+        var cont = button(COPY.continue, COPY.continueHover, { type: 'submit' });
+        cont.disabled = !state.collection;
+        var recs = E.recommendations(cfg, state.coverage, state.budget);
+        var options = Object.keys(cfg.collections).map(function (id) {
+          var c = cfg.collections[id];
+          var base = E.estimate(cfg, { collection: id, coverage: state.coverage });
+          var desc = c.covers;
+          if (base.albumCredit) desc += ' ' + cfg.albums.optionNote.replace('${amount}', E.formatUSD(base.albumCredit));
+          // No prices here: the estimate below updates as soon as they choose.
+          return {
+            value: id,
+            sub: c.bestFor,
+            label: c.hours + ' hours',
+            desc: desc,
+            badges: [c.badge, recs.indexOf(id) > -1 ? COPY.recommended : null].filter(Boolean)
+          };
+        });
+        return h('form', { novalidate: true, onsubmit: function (e) { e.preventDefault(); if (state.collection) complete('hours'); } }, [
+          h('h2', { class: 'tfb-title', tabindex: '-1', text: COPY.hours.title }),
+          h('p', { class: 'tfb-lede', text: (cfg.includes.hoursIntro || {})[state.coverage] || COPY.hours.lede }),
+          radioGroup('hours', COPY.hours.title, options, state.collection, function (value, viaPointer) {
+            setState({ collection: value });
+            cont.disabled = false;
+            if (viaPointer) autoAdvance('hours');
+          }),
+          h('div', { class: 'tfb-actions' }, [cont])
+        ]);
+      }
+    },
+    {
+      id: 'extras',
+      label: COPY.extras.eyebrow,
+      progress: 5,
+      render: function () {
+        var c = cfg.collections[state.collection];
+        var keys = E.extrasFor(cfg, state.coverage, state.collection);
+        var checks = keys.filter(function (k) { return k === 'filmPhotography'; }).map(function (k) {
+          return { value: k, label: cfg.extras[k].label, desc: cfg.extras[k].desc, price: plus(c[k]) };
+        });
+        var body = [];
+        if (checks.length) {
+          body.push(checkGroup('extras', COPY.extras.title, checks,
+            function (k) { return !!state[k]; },
+            function (k, on) { var patch = {}; patch[k] = on; setState(patch); }));
+        }
+        var team = keys.filter(function (k) { return k !== 'filmPhotography'; });
+        if (team.length) {
+          body.push(h('div', { class: 'tfb-options' }, team.map(function (k) {
+            var x = cfg.extras[k];
+            return qtyCard(k, x.label, x.desc, plus(c[k]) + COPY.each, E.teamCount(state[k]), cfg.maxTeam || 3, function (n) {
+              var patch = {}; patch[k] = n; setState(patch);
+            });
+          })));
+        }
+        var intro = (cfg.extrasIntro || {})[state.coverage] || COPY.extras.lede;
+        return stepForm('extras', COPY.extras.title, intro, body);
+      }
+    },
+    {
+      id: 'film',
+      label: COPY.film.eyebrow,
+      progress: 6,
+      skip: function (s) { return !E.includesVideo(s); },
+      render: function () {
+        var options = Object.keys(cfg.films).map(function (id) {
+          var up = E.filmUpgrade(cfg, id, state.collection);
+          return { value: id, sub: cfg.films[id].length, label: cfg.films[id].label, desc: cfg.films[id].desc, price: up ? plus(up) : COPY.included };
+        });
+        return stepForm('film', COPY.film.title, COPY.film.lede, [
+          radioGroup('film', COPY.film.title, options, state.film || 'highlight', function (value, viaPointer) {
+            setState({ film: value });
+            if (viaPointer) autoAdvance('film');
+          })
+        ]);
+      }
+    },
+    {
+      id: 'edits',
+      label: COPY.edits.eyebrow,
+      progress: 7,
+      skip: function (s) { return !E.includesVideo(s); },
+      render: function () {
+        var all = Object.keys(cfg.edits);
+        var b = cfg.documentaryBundle;
+        var offer = h('div', { class: 'tfb-offer', 'aria-live': 'polite' });
+        var group;
+        function sum(ids) { return ids.reduce(function (a, id) { return a + cfg.edits[id].price; }, 0); }
+        function setEdits(ids) {
+          // All four together is the bundle, priced lower than the four on their own.
+          setState({ edits: ids, bundle: !!b && ids.length === all.length });
+          drawOffer();
+        }
+        function setAll(on) {
+          setEdits(on ? all.slice() : []);
+          Array.prototype.forEach.call(group.querySelectorAll('input'), function (i) { i.checked = on; });
+        }
+        // Always visible under the four films, so the bundle is never missed.
+        function drawOffer() {
+          offer.textContent = '';
+          if (!b) return;
+          var n = state.edits.length;
+          var v = { bundle: E.formatUSD(b.price), saved: E.formatUSD(sum(all) - b.price), more: E.formatUSD(b.price - sum(state.edits)) };
+          if (n === all.length) {
+            offer.appendChild(h('p', { text: fill(COPY.edits.have, v) }));
+            offer.appendChild(h('button', { type: 'button', class: 'tfb-link-btn', text: COPY.edits.removeButton, onclick: function () { setAll(false); } }));
+          } else {
+            offer.appendChild(h('p', { text: fill(n ? COPY.edits.offer : COPY.edits.offerNone, v) }));
+            offer.appendChild(h('button', { type: 'button', class: 'tfb-link-btn', text: COPY.edits.offerButton, onclick: function () {
+              setAll(true);
+              track('bundle_added', {});
+            } }));
+          }
+        }
+        group = checkGroup('edits', COPY.edits.title,
+          all.map(function (id) { var e = cfg.edits[id]; return { value: id, label: e.label, desc: e.desc, price: plus(e.price) }; }),
+          function (id) { return state.edits.indexOf(id) > -1; },
+          function (id, on) {
+            var next = all.filter(function (x) { return x === id ? on : state.edits.indexOf(x) > -1; });
+            setEdits(next);
+          });
+        drawOffer();
+        return stepForm('edits', COPY.edits.title, COPY.edits.lede, [group, offer]);
+      }
+    },
+    {
+      id: 'travel',
+      label: COPY.travel.eyebrow,
+      progress: 8,
+      skip: function () { return !cfg.travel || (state.travel === 'inquiry' && !!state.inquiryTravel); },
+      render: function () {
+        var options = cfg.travel.options.map(function (o) {
+          return { value: o.id, label: o.label, desc: o.desc,
+                   price: o.price == null ? COPY.quoted : o.price === 0 ? COPY.included : plus(E.travelPrice(cfg, state, o)) };
+        });
+        var lede = state.location ? fill(COPY.travel.yours, { place: state.location }) : null;
+        var form = stepForm('travel', cfg.travel.question, lede, [
+          radioGroup('travel', cfg.travel.question, options, state.travel, function (value, viaPointer) {
+            setState({ travel: value });
+            form.enableContinue();
+            if (viaPointer) autoAdvance('travel');
+          })
+        ], function () { return !!state.travel; });
+        return form;
+      }
+    },
+    {
+      id: 'summary',
+      label: COPY.summary.eyebrow,
+      progress: 9,
+      render: function () {
+        var S = COPY.summary;
+        var est = E.estimate(cfg, state);
+        var names = [state.name1, state.name2].map(function (x) { return (x || '').trim(); }).filter(Boolean).join(' and ');
+        var wedding = parseDate(state.weddingDate);
+        var intro = [names, wedding ? wedding.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : '', state.location]
+          .filter(Boolean).join(', ');
+
+        var rows = est.lines.map(function (l, i) {
+          var amount = l.quoted ? COPY.quoted : l.amount === 0 ? COPY.included : E.formatUSD(l.amount);
+          var patch = removalFor(l.key);
+          return h('li', { class: 'tfb-line' + (patch ? ' tfb-line-removable' : '') }, [
+            h('span', { class: 'tfb-line-text' }, [
+              h('span', { class: 'tfb-line-label', text: l.label }),
+              l.detail ? h('span', { class: 'tfb-line-detail', text: l.detail }) : null
+            ]),
+            h('span', { class: 'tfb-line-amount', text: amount }),
+            patch ? h('button', { type: 'button', class: 'tfb-line-remove', 'aria-label': fill(S.remove, { item: l.label.toLowerCase() }),
+              title: fill(S.remove, { item: l.label.toLowerCase() }),
+              onclick: function () { setState(patch); track('summary_removed', { item: l.key }); refreshSummary(i); } }, [svgX()])
+              : h('span', { class: 'tfb-line-remove tfb-line-remove-spacer', 'aria-hidden': 'true' }) // keeps prices lined up
+          ]);
+        });
+
+        var notes = [];
+        if (est.albumCredit) notes.push(cfg.albums.creditNote.replace('${amount}', E.formatUSD(est.albumCredit)));
+        if (E.includesPhoto(state)) notes.push(cfg.albums.shopNote);
+        var email = (state.email || '').trim();
+
+        var split = E.depositSplit(cfg, est.total);
+        var pct = cfg.payment.depositPercent;
+        var pay = [h('p', { text: fill(S.payDeposit, { pct: pct, rest: 100 - pct, deposit: E.formatUSD(split.deposit), final: E.formatUSD(split.final) }) })];
+        if (wedding) {
+          // Monthly: first payment today, last one month before the wedding, so the count depends on their date.
+          var plan = E.paymentPlan(est.total, new Date(), wedding);
+          if (plan.payments > 1) pay.push(h('p', { text: fill(S.payPlan, { n: plan.payments, per: E.formatUSD(plan.perPayment) }) }));
+        }
+        if (est.plusTravel) pay.push(h('p', { text: S.payTravel }));
+        function bullets(items) {
+          return h('ul', { class: 'tfb-bullets' }, items.map(function (p) { return h('li', null, [p]); }));
+        }
+
+        // Booking the call is the main action: once Calendly says it's booked, the package goes to both of them.
+        // Emailing it is wired up later (Zapier); for now this records it and confirms on the page.
+        function statusText() {
+          return fill(state.callBooked ? S.bookedNote : state.readyToBook ? S.readyNote : S.sentNote, { email: email });
+        }
+        var status = h('p', { class: 'tfb-sent', 'aria-live': 'polite', hidden: !(state.packageSent || state.callBooked || state.readyToBook),
+          text: statusText() });
+        // how: 'booked' (Calendly), 'ready' (book without a call) or 'send' (just email it).
+        function sendNow(how) {
+          setState(how === 'booked' ? { callBooked: true, packageSent: true }
+                 : how === 'ready' ? { readyToBook: true, packageSent: true } : { packageSent: true });
+          track(how === 'booked' ? 'call_booked' : how === 'ready' ? 'ready_to_book' : 'package_sent', { total: E.estimate(cfg, state).total });
+          status.textContent = statusText();
+          status.hidden = false;
+          if (how !== 'send') { if (sendLink.parentNode) sendLink.parentNode.removeChild(sendLink); if (backLink.parentNode) backLink.parentNode.removeChild(backLink); }
+        }
+        onCalendlyBooked = function () { sendNow('booked'); };
+        var sendLink = h('button', { type: 'button', class: 'tfb-text-btn', text: S.send, onclick: function () { sendNow('send'); } });
+        var backLink = h('button', { type: 'button', class: 'tfb-text-btn', text: S.bothOptions, onclick: function () { choose(null); } });
+        // After "Book now", they can still change their mind and book the call.
+        var callLink = h('button', { type: 'button', class: 'tfb-text-btn', text: S.switchToCall, onclick: function () {
+          setState({ readyToBook: false });
+          track('switched_to_call', {});
+          status.hidden = true;
+          choose('call');
+        } });
+
+        // Two side by side choices: the meet and greet (step 2) or booking now (step 3).
+        // Picking one hides the other; the calendar only loads once they choose the call.
+        function choiceCard(kind) {
+          var call = kind === 'call';
+          var picked = state.nextChoice === kind;
+          // Book now is the path we guide couples toward, so it gets the filled sage card.
+          return h(picked ? 'div' : 'button', Object.assign({ class: 'tfb-choice' + (call ? '' : ' is-featured') + (picked ? ' is-picked' : '') },
+            picked ? {} : { type: 'button', onclick: function () { choose(kind); } }), [
+            h('span', { class: 'tfb-choice-head' }, [
+              h('span', { class: 'tfb-step-num tfb-step-num-lg', 'aria-hidden': 'true', text: call ? '2' : '3' }),
+              h('span', { class: 'tfb-next-label', text: call || picked ? S.nextEyebrow : S.orEyebrow })
+            ]),
+            h('span', { class: 'tfb-choice-text' }, [
+              h('span', { class: 'tfb-choice-title', text: call ? S.calTitle : S.bookTitle }),
+              h('span', { class: 'tfb-choice-desc', text: call ? S.callDesc : S.bookDesc })
+            ])
+          ]);
+        }
+        function nextBody() {
+          var c = state.nextChoice;
+          var parts = [h('h3', { class: 'tfb-sr', id: 'tfb-cal-title', text: S.chooseTitle })];
+          parts.push(h('div', { class: 'tfb-choices' + (c ? ' is-single' : '') },
+            c ? [choiceCard(c)] : [choiceCard('call'), choiceCard('book')]));
+          if (c === 'call') {
+            parts.push(h('p', { class: 'tfb-lede tfb-choice-after', text: S.callPicked }));
+            parts.push(calendlyFrame(names, state.email));
+          }
+          var links = state.callBooked ? [status]
+            : state.readyToBook ? [status, callLink]
+            : [sendLink, c ? backLink : null, status];
+          parts.push(h('div', { class: 'tfb-send' }, links));
+          return parts;
+        }
+        function choose(kind) {
+          setState({ nextChoice: kind });
+          if (kind) track('next_step_chosen', { choice: kind });
+          if (kind === 'book') {
+            sendNow('ready');
+            if (cfg.bookNowUrl) { window.location.href = cfg.bookNowUrl; return; }
+          }
+          while (cal.firstChild) cal.removeChild(cal.firstChild);
+          nextBody().forEach(function (n) { if (n) cal.appendChild(n); });
+          var target = cal.querySelector('.tfb-choice');
+          if (target) { target.setAttribute('tabindex', '-1'); target.focus({ preventScroll: true }); }
+          cal.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+        }
+        var cal = h('section', { class: 'tfb-cal', id: 'tfb-next-step', 'aria-labelledby': 'tfb-cal-title' }, nextBody());
+
+        if (!refreshing) track('package_viewed', { total: est.total, coverage: state.coverage, hours: (cfg.collections[state.collection] || {}).hours });
+
+        return h('div', { class: 'tfb-summary' }, [
+          numberedHead('1', S.doneEyebrow, h('h2', { class: 'tfb-title', tabindex: '-1', text: S.title }),
+            intro ? h('p', { class: 'tfb-lede tfb-summary-intro', text: intro + '.' }) : null),
+          h('ul', { class: 'tfb-lines' }, rows),
+          h('div', { class: 'tfb-total' }, [
+            h('span', { class: 'tfb-total-label', text: S.total }),
+            h('span', { class: 'tfb-total-amount' }, [
+              E.formatUSD(est.total),
+              est.plusTravel ? h('span', { class: 'tfb-total-plus', text: ' ' + cfg.travel.plusTravel }) : null
+            ])
+          ]),
+          h('p', { class: 'tfb-fine', text: S.estimateNote }),
+          h('div', { class: 'tfb-info' }, [
+            h('div', { class: 'tfb-info-box' }, [h('h3', { class: 'tfb-section-title', text: S.payTitle }), bullets(pay)]),
+            notes.length ? h('div', { class: 'tfb-info-box' }, [h('h3', { class: 'tfb-section-title', text: cfg.albums.title }),
+              bullets(notes.map(function (n) { return h('p', { text: n }); }))]) : null
+          ]),
+          cal,
+          h('div', { class: 'tfb-exit' }, [
+            h('p', { text: S.exit }),
+            h('button', { type: 'button', class: 'tfb-link-btn', text: S.adjust, onclick: function () { show('coverage', -1); } })
+          ])
+        ]);
+      }
+    }
+  ];
+  var TOTAL_PROGRESS = 9; // coverage, budget, hours, extras, film, add ons, travel, details, summary
+
+  // The three steps, shown on the welcome screen. `current` marks where they are.
+  function stepList(current) {
+    return h('ol', { class: 'tfb-steps' }, COPY.welcome.steps.map(function (st, i) {
+      return h('li', { class: 'tfb-steps-item' + (i + 1 === current ? ' is-current' : '') }, [
+        h('span', { class: 'tfb-step-num', 'aria-hidden': 'true', text: String(i + 1) }),
+        h('span', { class: 'tfb-steps-text' }, [
+          h('span', { class: 'tfb-steps-label', text: st[0] }),
+          h('span', { class: 'tfb-steps-desc', text: st[1] })
+        ])
+      ]);
+    }));
+  }
+
+  // Calendly tells the page when a time is booked and how tall its calendar is.
+  var onCalendlyBooked = null;
+  var CAL_TRIM = 110; // px of blank space under Calendly's own calendar
+  window.addEventListener('message', function (e) {
+    if (!/^https:\/\/([a-z0-9-]+\.)?calendly\.com$/.test(e.origin) || !e.data || typeof e.data.event !== 'string') return;
+    if (e.data.event === 'calendly.event_scheduled' && onCalendlyBooked) onCalendlyBooked();
+    if (e.data.event === 'calendly.page_height') {
+      var f = document.querySelector('.tfb-cal-frame');
+      var px = parseInt(e.data.payload && e.data.payload.height, 10);
+      // Fit the calendar, and tuck away the empty padding Calendly leaves at its bottom.
+      if (f && px > 200) { f.style.height = px + 'px'; f.parentNode.style.height = Math.max(px - CAL_TRIM, 360) + 'px'; }
+    }
+  });
+
+  // Which add ons a couple can take off from the summary. The package and travel stay.
+  function removalFor(key) {
+    if (key === 'filmPhotography') return { filmPhotography: false };
+    if (key === 'additionalPhotographer' || key === 'additionalVideographer') { var p = {}; p[key] = 0; return p; }
+    if (key === 'film') return { film: 'highlight' };
+    if (key === 'bundle') return { bundle: false, edits: [] };
+    if (key.indexOf('edit_') === 0) {
+      var id = key.slice(5);
+      return { edits: (state.edits || []).filter(function (e) { return e !== id; }) };
+    }
+    return null;
+  }
+
+  // Redraw the summary in place after a change, keeping the calendar loaded and focus nearby.
+  var refreshing = false;
+  function refreshSummary(lineIndex) {
+    var oldStep = stage.querySelector('.tfb-step[data-step="summary"]');
+    if (!oldStep) return;
+    refreshing = true;
+    var fresh = stepById('summary').render();
+    refreshing = false;
+    var oldCal = oldStep.querySelector('.tfb-cal-clip'), newCal = fresh.querySelector('.tfb-cal-clip');
+    if (oldCal && newCal) newCal.parentNode.replaceChild(oldCal, newCal);
+    oldStep.replaceChild(fresh, oldStep.firstElementChild);
+    var buttons = fresh.querySelectorAll('.tfb-line-remove:not(.tfb-line-remove-spacer)');
+    var next = buttons[Math.min(lineIndex - 1, buttons.length - 1)] || buttons[0];
+    if (next) next.focus({ preventScroll: true });
+    else { var total = fresh.querySelector('.tfb-total'); if (total) { total.setAttribute('tabindex', '-1'); total.focus({ preventScroll: true }); } }
+  }
+
+  // A big numbered bubble beside a small label and a title, with the text beneath lined up under the title.
+  function numberedHead(num, label, title, below) {
+    return h('div', { class: 'tfb-num-head' }, [
+      h('span', { class: 'tfb-step-num tfb-step-num-lg', 'aria-hidden': 'true', text: num }),
+      h('div', { class: 'tfb-num-head-titles' }, [h('p', { class: 'tfb-next-label', text: label }), title]),
+      below ? h('div', { class: 'tfb-num-head-below' }, [below]) : null
+    ]);
+  }
+
+  // ---------- Their details ----------
+  function firstNames() {
+    var a = [state.name1, state.name2].map(function (n) { return String(n || '').trim().split(/\s+/)[0]; }).filter(Boolean);
+    return a.join(' and ');
+  }
+  function aboutComplete(s) {
+    var d = parseDate(s.weddingDate);
+    return !!(String(s.name1 || '').trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s.email || '').trim()) && d && d >= startOfToday());
+  }
+
+  // Details from their inquiry, looked up from the key in their personal link.
+  // Fills only what's still empty, so nothing they've changed is overwritten.
+  function applyInquiry(q) {
+    if (!q) return;
+    var patch = { fromInquiry: true };
+    function put(k, v) { if (v && !state[k]) patch[k] = v; }
+    put('name1', q.name1); put('name2', q.name2); put('email', q.email);
+    put('weddingDate', E.dateFromInquiry(q.date));
+    put('location', q.location);
+    var cov = E.coverageFromInquiry(q.coverage);
+    if (cov && !state.coverageChosen) { patch.coverage = cov; patch.coverageChosen = true; }
+    var covNow = patch.coverage || state.coverage;
+    var b = E.budgetFromInquiry(cfg, covNow, q.budget);
+    if (b && !state.budget) patch.budget = b;
+    // Travel already worked out from their location: no need to ask.
+    var tr = q.travel;
+    if (tr && tr.label) { patch.inquiryTravel = { label: String(tr.label), price: tr.price == null ? null : +tr.price, perPerson: +tr.perPerson || 0 }; patch.travel = 'inquiry'; }
+    setState(patch);
+  }
+
+  // Made up couple for the local preview only: open the preview with ?k=demo.
+  var DEMO = { name1: 'Test Person', name2: 'Partner Person', email: 'test@example.com', date: '10/16/2027',
+               location: 'Sedona, Arizona', coverage: 'Photo + Video', budget: '7000',
+               travel: { label: 'Travel to Sedona, Arizona', price: 150, perPerson: 100 } };
+
+  function loadInquiry(done) {
+    var P = cfg.prefill || {};
+    var key;
+    try { key = new URLSearchParams(location.search).get(P.param || 'k'); } catch (e) { key = null; }
+    if (!key) return done();
+    if (key !== 'demo') setState({ inquiryKey: key });
+    // Keep the key out of the address bar, history and analytics once it's read.
+    try {
+      var u = new URL(location.href); u.searchParams.delete(P.param || 'k');
+      history.replaceState(null, '', u.pathname + u.search + u.hash);
+    } catch (e) {}
+    var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    if (key === 'demo' && local) { applyInquiry(DEMO); return done(); }
+    if (!P.url) return done();
+    fetch(P.url + '?' + encodeURIComponent(P.param || 'k') + '=' + encodeURIComponent(key), { credentials: 'omit' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (q) { applyInquiry(q); done(); })
+      .catch(function () { done(); }); // if the lookup fails, the builder simply asks
+  }
+
+  // ---------- Dates ----------
+  function parseDate(v) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || '');
+    return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+  }
+  function startOfToday() { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  function isoDate(d) {
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+
+  // Calendly scheduling, right on the page, with the couple's name and email filled in.
+  function calendlyFrame(name, email) {
+    var q = ['embed_type=Inline', 'embed_domain=' + encodeURIComponent(location.hostname || 'localhost'), 'hide_gdpr_banner=1', 'hide_event_type_details=1', 'hide_landing_page_details=1',
+             // Brand colors. Calendly applies these only on paid plans; otherwise it uses its defaults.
+             'primary_color=5a6241', 'text_color=1a1b17', 'background_color=ffffff'];
+    if (name) q.push('name=' + encodeURIComponent(name));
+    if (email) q.push('email=' + encodeURIComponent(email.trim()));
+    return h('div', { class: 'tfb-cal-clip' }, [h('iframe', { class: 'tfb-cal-frame', src: cfg.calendlyUrl + '?' + q.join('&'), title: COPY.summary.calFrame, loading: 'lazy' })]);
+  }
+
+  function budgetTitle() { return COPY.budget.titles[state.coverage] || COPY.budget.titles.both; }
+
+  function stepById(id) { return STEPS.filter(function (s) { return s.id === id; })[0]; }
+  function indexOf(id) { return STEPS.indexOf(stepById(id)); }
+  function isSkipped(step) { return step.skip ? step.skip(state) : false; }
+
+  function nextStep(id) {
+    for (var i = indexOf(id) + 1; i < STEPS.length; i++) if (!isSkipped(STEPS[i])) return STEPS[i];
+    return null;
+  }
+  function prevStep(id) {
+    for (var i = indexOf(id) - 1; i >= 0; i--) if (!isSkipped(STEPS[i])) return STEPS[i];
+    return null;
+  }
+
+  // ---------- Shell ----------
+  var toPackage;
+  var root, card, stage, progressFill, topbar, backBtn, eyebrow, dock, dockValue, dockSub, live;
+  var advanceTimer = null;
+
+  function buildShell(mount) {
+    root = h('div', { class: 'tfb' });
+    progressFill = h('div', { class: 'tfb-progress-fill' });
+    backBtn = h('button', { type: 'button', class: 'tfb-back', onclick: goBack }, [
+      svgArrow(), h('span', { text: COPY.back })
+    ]);
+    eyebrow = h('p', { class: 'tfb-eyebrow' });
+    toPackage = h('button', { type: 'button', class: 'tfb-link-btn tfb-to-package', text: COPY.summary.backToPackage, hidden: true,
+      onclick: function () { show('summary', 1); } });
+    topbar = h('div', { class: 'tfb-topbar' }, [backBtn, h('div', { class: 'tfb-topbar-end' }, [toPackage, eyebrow])]);
+    stage = h('div', { class: 'tfb-stage' });
+    card = h('section', { class: 'tfb-card', 'aria-label': 'Package builder' }, [
+      h('div', { class: 'tfb-progress', role: 'progressbar', 'aria-label': 'Progress', 'aria-valuemin': '0', 'aria-valuemax': String(TOTAL_PROGRESS) }, [progressFill]),
+      topbar,
+      stage
+    ]);
+
+    dockValue = h('p', { class: 'tfb-dock-value' });
+    dockSub = h('p', { class: 'tfb-dock-sub' });
+    live = h('p', { class: 'tfb-sr', 'aria-live': 'polite', 'aria-atomic': 'true' });
+    dock = h('aside', { class: 'tfb-dock', 'aria-label': COPY.dockLabel }, [
+      h('p', { class: 'tfb-dock-label', text: COPY.dockLabel }),
+      dockValue,
+      dockSub,
+      live
+    ]);
+
+    root.appendChild(card);
+    root.appendChild(dock);
+    mount.appendChild(root);
+  }
+
+  function svgArrow() {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', 'M10 3 5 8l5 5');
+    p.setAttribute('fill', 'none');
+    p.setAttribute('stroke', 'currentColor');
+    p.setAttribute('stroke-width', '1.25');
+    svg.appendChild(p);
+    return svg;
+  }
+
+  // ---------- Navigation ----------
+  function show(id, direction) {
+    var step = stepById(id);
+    if (!step) return;
+    clearTimeout(advanceTimer);
+    var prev = current;
+    current = id;
+    save();
+
+    var el = h('div', { class: 'tfb-step', 'data-step': id }, [step.render()]);
+    var old = stage.firstElementChild;
+
+    topbar.hidden = id === 'welcome';
+    backBtn.hidden = !prevStep(id);
+    eyebrow.textContent = step.label || '';
+    // After seeing their package once, couples can jump straight back to it from any step.
+    if (id === 'summary' && !state.reachedSummary) setState({ reachedSummary: true });
+    var canJump = state.reachedSummary && id !== 'summary' && id !== 'welcome' && id !== 'about';
+    toPackage.hidden = !canJump;
+    eyebrow.hidden = canJump;
+    progressFill.style.width = (step.progress / TOTAL_PROGRESS * 100) + '%';
+    card.querySelector('.tfb-progress').setAttribute('aria-valuenow', String(step.progress));
+    updateDock();
+
+    if (!old) {
+      stage.appendChild(el);
+    } else {
+      transition(old, el, direction || 1);
+    }
+
+    var heading = el.querySelector('.tfb-title');
+    if (heading && prev) heading.focus({ preventScroll: true });
+    if (prev) scrollCardIntoView();
+    track('step_view', { step: id });
+  }
+
+  function transition(oldEl, newEl, dir) {
+    var startH = stage.offsetHeight;
+    stage.style.height = startH + 'px';
+    oldEl.classList.add('is-leaving');
+    stage.appendChild(newEl);
+    var endH = newEl.offsetHeight;
+
+    var dist = reduceMotion ? 0 : 36;
+    var dur = reduceMotion ? 150 : 650;
+    var ease = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+    var out = oldEl.animate([
+      { opacity: 1, transform: 'translateY(0)' },
+      { opacity: 0, transform: 'translateY(' + (-dist * dir) + 'px)' }
+    ], { duration: dur * 0.6, easing: ease, fill: 'forwards' });
+    newEl.animate([
+      { opacity: 0, transform: 'translateY(' + (dist * dir) + 'px)' },
+      { opacity: 1, transform: 'translateY(0)' }
+    ], { duration: dur, delay: reduceMotion ? 0 : dur * 0.25, easing: ease, fill: 'backwards' });
+
+    stage.classList.add('is-moving');
+    requestAnimationFrame(function () { stage.style.height = endH + 'px'; });
+    function cleanup() { if (oldEl.parentNode) oldEl.parentNode.removeChild(oldEl); }
+    out.onfinish = cleanup;
+    setTimeout(function () { cleanup(); stage.style.height = ''; stage.classList.remove('is-moving'); }, dur + 300);
+  }
+
+  function scrollCardIntoView() {
+    var top = card.getBoundingClientRect().top;
+    if (top < 0 || top > window.innerHeight * 0.4) {
+      window.scrollTo({ top: window.scrollY + top - 24, behavior: reduceMotion ? 'auto' : 'smooth' });
+    }
+  }
+
+  function complete(id) {
+    track('step_complete', { step: id, budget: state.budget || undefined });
+    // A new budget answer preselects its recommended hours. Picking hours by hand sticks until the budget changes.
+    if (id === 'budget' && state.hoursSetFor !== state.budget) {
+      var rec = E.recommendations(cfg, state.coverage, state.budget)[0];
+      if (rec) setState({ collection: rec, hoursSetFor: state.budget });
+    }
+    var n = nextStep(id);
+    if (n) show(n.id, 1);
+  }
+  function autoAdvance(id) {
+    clearTimeout(advanceTimer);
+    advanceTimer = setTimeout(function () { if (current === id) complete(id); }, reduceMotion ? 150 : 420);
+  }
+  function goBack() {
+    var p = prevStep(current);
+    if (p) show(p.id, -1);
+  }
+
+  function setState(patch) {
+    state = Object.assign({}, state, patch);
+    save();
+    reportChange();
+    updateDock();
+  }
+
+  // ---------- Estimate dock ----------
+  var shownTotal = null;
+  var tween = null;
+
+  function updateDock() {
+    // The summary shows the full total itself, so the dock steps aside there.
+    dock.classList.toggle('is-visible', current !== 'welcome' && current !== 'summary');
+    var est = E.estimate(cfg, state);
+    if (!state.collection) {
+      dockValue.textContent = COPY.dockEmpty;
+      dockValue.classList.add('is-empty');
+      dockSub.textContent = '';
+      shownTotal = null;
+      return;
+    }
+    if (est.pending) {
+      // Only happens before launch, while an item still has no price in config.js.
+      dockValue.textContent = COPY.dockPending;
+      dockValue.classList.add('is-empty');
+      dockSub.textContent = '';
+      shownTotal = null;
+      return;
+    }
+    dockValue.classList.remove('is-empty');
+    animateNumber(est.total);
+    dockSub.textContent = est.plusTravel ? cfg.travel.plusTravel : '';
+    live.textContent = COPY.dockLabel + ' ' + E.formatUSD(est.total) + (est.plusTravel ? ' ' + cfg.travel.plusTravel : '');
+  }
+
+  function animateNumber(target) {
+    if (tween) cancelAnimationFrame(tween);
+    var from = shownTotal == null ? target : shownTotal;
+    if (reduceMotion || from === target) {
+      shownTotal = target;
+      dockValue.textContent = E.formatUSD(target);
+      return;
+    }
+    var start = performance.now();
+    var dur = 650;
+    (function frame(now) {
+      var t = Math.min(1, (now - start) / dur);
+      var eased = 1 - Math.pow(1 - t, 3);
+      var v = Math.round((from + (target - from) * eased) / 10) * 10;
+      dockValue.textContent = E.formatUSD(t === 1 ? target : v);
+      if (t < 1) tween = requestAnimationFrame(frame);
+      else shownTotal = target;
+    })(start);
+  }
+
+  // ---------- Keyboard ----------
+  function onKey(e) {
+    if (e.key === 'Escape' && current !== 'welcome') {
+      // Escape steps back, unless the person is typing in a field.
+      var tag = (e.target.tagName || '').toLowerCase();
+      if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') goBack();
+    }
+  }
+
+  // ---------- Start ----------
+  function init() {
+    var mount = document.getElementById('tf-builder');
+    if (!mount) {
+      mount = document.createElement('div');
+      mount.id = 'tf-builder';
+      (document.querySelector('main') || document.body).appendChild(mount);
+    }
+    buildShell(mount);
+    document.addEventListener('keydown', onKey);
+    loadInquiry(function () {
+      var resume = savedStep();
+      show(resume && stepById(resume) ? resume : 'welcome', 1);
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();

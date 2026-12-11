@@ -33,9 +33,21 @@
   background: var(--tfb-paper-deep);
   color: var(--tfb-ink);
   font-family: var(--tfb-text);
+  /* Fixed base so the site's body text settings never leak in */
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: normal;
+  text-transform: none;
   -webkit-font-smoothing: antialiased;
 }
 .tfb *, .tfb *::before, .tfb *::after { box-sizing: border-box; }
+/* Shield from site wide tag styles (Webflow makes every label bold, adds
+   margins to h2 and p, restyles buttons). Same weight as a plain tag rule
+   and loaded after the site CSS, so it wins those ties. Every .tfb class
+   rule still wins over it. */
+:where(.tfb) :is(h1, h2, h3, h4, p, label, button, input, fieldset, legend, ul, ol, li) { all: revert; }
+:where(.tfb) [hidden] { display: none; }
 
 /* ---------- Card ---------- */
 .tfb-card {

@@ -228,6 +228,28 @@
       return id;
     } catch (e) { return 'nostorage'; }
   })();
+  // Where this visit came from: the link's UTM tags (utm_source / medium / campaign) and the site that
+  // linked here (just its name, like linkedin.com). Read once when the visit starts, so later steps keep it.
+  // No IP address, location or device is ever collected.
+  var VISIT_SOURCE = (function () {
+    try {
+      var kept = sessionStorage.getItem('tfb_source');
+      if (kept) return JSON.parse(kept);
+    } catch (e) {}
+    var src = { utm: '', from: '' };
+    try {
+      var q = new URLSearchParams(location.search);
+      src.utm = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']
+        .map(function (n) { return (q.get(n) || '').trim().toLowerCase().slice(0, 60); })
+        .filter(Boolean).join(' / ');
+    } catch (e) {}
+    try {
+      var host = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./, '') : '';
+      if (host && host !== location.hostname.replace(/^www\./, '')) src.from = host;
+    } catch (e) {}
+    try { sessionStorage.setItem('tfb_source', JSON.stringify(src)); } catch (e) {}
+    return src;
+  })();
   function report(name, props, extra) {
     if (!cfg.activityUrl) return;
     // Local testing without a real couple's link stays out of your Sheet.
@@ -238,6 +260,7 @@
       at: new Date().toISOString(), total: est.total, plusTravel: est.plusTravel,
       lines: est.lines.map(function (l) { return { label: l.label, amount: l.amount, quoted: !!l.quoted }; }),
       choices: state,
+      source: VISIT_SOURCE.utm, from: VISIT_SOURCE.from,
       summary: extra && extra.summary
     });
     try {

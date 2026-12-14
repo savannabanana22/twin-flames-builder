@@ -588,6 +588,9 @@ button.tfb-choice:focus-visible { outline: 2px solid var(--tfb-sage); outline-of
 .tfb-choice-title { font: 400 clamp(1.6rem, 3.6vw, 1.9rem)/1.1 var(--tfb-display); color: var(--tfb-ink); text-wrap: balance; }
 .tfb-choice-desc { font-size: 1.05rem; line-height: 1.45; color: var(--tfb-soft-ink); }
 .tfb-choice-after { margin: 1.25rem 0 1rem; }
+.tfb-update { margin: 1.5rem 0 0; text-align: center; }
+.tfb-update .tfb-section-title { margin-top: 0; }
+.tfb-update .tfb-fine { margin-top: 0.75rem; font-size: 0.95rem; }
 /* Featured choice (Book now): filled sage so couples are guided toward it */
 .tfb-choice.is-featured { background: var(--tfb-sage); border-color: var(--tfb-sage); }
 button.tfb-choice.is-featured:hover { background: var(--tfb-sage-deep); border-color: var(--tfb-sage-deep); }

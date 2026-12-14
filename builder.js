@@ -104,7 +104,8 @@
     summary: {
       eyebrow: 'Your package',
       title: 'Here’s your package',
-      send: 'Not ready to book? Email me my package',
+      send: 'Still nothing? Email me another copy',
+      sendFirst: 'Email me my package',
       chooseTitle: 'Choose your next step',
       orEyebrow: 'Or',
       bookTitle: 'Book now',
@@ -115,8 +116,15 @@
       switchToCall: 'Rather talk first? Book a meet and greet instead',
       readyNote: 'Wonderful. I’ll send your contract and invoice to {email}, so you can lock in your date.',
       remove: 'Remove {item}',
-      sentNote: 'Sent. Your package is on its way to {email}.',
+      sentNote: 'Your package is on its way to {email}. It can take a few minutes to arrive. Don’t see it? Check your spam or promotions folder.',
+      resentNote: 'Sent another copy to {email}.',
       bookedNote: 'You’re booked. Your package is on its way to {email}, and I have a copy too. I can’t wait to talk.',
+      // Coming back from their email after booking: save changes without booking again.
+      updateCallTitle: 'Your meet and greet is booked',
+      updateCallText: 'Any changes you make are saved and emailed to you, and I’ll see them too. Your meeting time stays the same.',
+      updateCallTime: 'Need a new time, or need to cancel? Use the link in your calendar invite email.',
+      updateBookTitle: 'Your date is on its way',
+      updateBookText: 'Any changes you make are saved and emailed to you, and I’ll use them for your contract and invoice.',
       total: 'Estimated total',
       estimateNote: 'This is an estimate. We’ll confirm the details together before anything is final.',
       payTitle: 'How payments work',
@@ -166,6 +174,8 @@
     fromInquiry: false,
     callBooked: false,
     readyToBook: false,
+    bookedBefore: null,    // 'call' or 'book' when their link shows they already booked
+    emailedSig: null,      // the package last emailed to them, so only a changed package is emailed again
     nextChoice: null, // 'call' or 'book' once they pick a next step
     reachedSummary: false,
     packageSent: false,
@@ -175,7 +185,7 @@
   };
   var state = load();
   if (RESET === 'next') {
-    state = Object.assign({}, state, { nextChoice: null, readyToBook: false, callBooked: false, packageSent: false });
+    state = Object.assign({}, state, { nextChoice: null, readyToBook: false, callBooked: false, packageSent: false, emailedSig: null });
   }
   var current = null; // current step id
 
@@ -195,11 +205,12 @@
 
   // ---------- Analytics ----------
   // Pushes to dataLayer (ready for Google Analytics) and to the Meta pixel only if consent was given.
-  function track(name, props) {
+  // extra: data only for your Sheet and emails (not analytics), such as the written out package.
+  function track(name, props, extra) {
     props = props || {};
     window.dataLayer = window.dataLayer || [];
     window.dataLayer.push(Object.assign({ event: 'tfb_' + name }, props));
-    report(name, props);
+    report(name, props, extra);
     try {
       if (typeof window.fbq === 'function' && localStorage.getItem('fbConsentChoice') === 'granted') {
         window.fbq('trackCustom', 'Builder_' + name, props);
@@ -217,7 +228,7 @@
       return id;
     } catch (e) { return 'nostorage'; }
   })();
-  function report(name, props) {
+  function report(name, props, extra) {
     if (!cfg.activityUrl) return;
     // Local testing without a real couple's link stays out of your Sheet.
     if (!state.inquiryKey && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
@@ -226,7 +237,8 @@
       session: SESSION_ID, key: state.inquiryKey, event: name, props: props || {}, step: current,
       at: new Date().toISOString(), total: est.total, plusTravel: est.plusTravel,
       lines: est.lines.map(function (l) { return { label: l.label, amount: l.amount, quoted: !!l.quoted }; }),
-      choices: state
+      choices: state,
+      summary: extra && extra.summary
     });
     try {
       if (navigator.sendBeacon && navigator.sendBeacon(cfg.activityUrl, new Blob([body], { type: 'text/plain' }))) return;
@@ -732,50 +744,104 @@
           ]);
         });
 
-        var notes = [];
-        if (est.albumCredit) notes.push(cfg.albums.creditNote.replace('${amount}', E.formatUSD(est.albumCredit)));
-        if (E.includesPhoto(state)) notes.push(cfg.albums.shopNote);
-        var email = (state.email || '').trim();
-
-        var split = E.depositSplit(cfg, est.total);
-        var pct = cfg.payment.depositPercent;
-        var pay = [h('p', { text: fill(S.payDeposit, { pct: pct, rest: 100 - pct, deposit: E.formatUSD(split.deposit), final: E.formatUSD(split.final) }) })];
-        if (wedding) {
-          // Monthly: first payment today, last one month before the wedding, so the count depends on their date.
-          var plan = E.paymentPlan(est.total, new Date(), wedding);
-          if (plan.payments > 1) pay.push(h('p', { text: fill(S.payPlan, { n: plan.payments, per: E.formatUSD(plan.perPayment) }) }));
+        // Album notes and payment lines as plain text: shown here and sent in the package email.
+        function noteTexts(e) {
+          var n = [];
+          if (e.albumCredit) n.push(cfg.albums.creditNote.replace('${amount}', E.formatUSD(e.albumCredit)));
+          if (E.includesPhoto(state)) n.push(cfg.albums.shopNote);
+          return n;
         }
-        if (est.plusTravel) pay.push(h('p', { text: S.payTravel }));
+        function payTexts(e) {
+          var split = E.depositSplit(cfg, e.total);
+          var pct = cfg.payment.depositPercent;
+          var p = [fill(S.payDeposit, { pct: pct, rest: 100 - pct, deposit: E.formatUSD(split.deposit), final: E.formatUSD(split.final) })];
+          if (wedding) {
+            // Monthly: first payment today, last one month before the wedding, so the count depends on their date.
+            var plan = E.paymentPlan(e.total, new Date(), wedding);
+            if (plan.payments > 1) p.push(fill(S.payPlan, { n: plan.payments, per: E.formatUSD(plan.perPayment) }));
+          }
+          if (e.plusTravel) p.push(S.payTravel);
+          return p;
+        }
+        // Everything the email needs, written out exactly as the page shows it.
+        function emailSummary() {
+          var e = E.estimate(cfg, state);
+          return {
+            intro: intro,
+            lines: e.lines.map(function (l) {
+              return { label: l.label, detail: l.detail || '', amount: l.quoted ? COPY.quoted : l.amount === 0 ? COPY.included : E.formatUSD(l.amount) };
+            }),
+            total: E.formatUSD(e.total), plusTravel: e.plusTravel ? cfg.travel.plusTravel : '',
+            estimateNote: S.estimateNote, pay: payTexts(e), albumsTitle: cfg.albums.title, albums: noteTexts(e)
+          };
+        }
+        var notes = noteTexts(est);
+        var sig = sigOf(est);
+        var email = (state.email || '').trim();
+        var canEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+        var pay = payTexts(est).map(function (t) { return h('p', { text: t }); });
         function bullets(items) {
           return h('ul', { class: 'tfb-bullets' }, items.map(function (p) { return h('li', null, [p]); }));
         }
 
-        // Booking the call is the main action: once Calendly says it's booked, the package goes to both of them.
-        // Emailing it is wired up later (Zapier); for now this records it and confirms on the page.
+        // Their package is emailed to them (and you) as soon as they see it, and again whenever it changes.
+        // The Google script sends the emails. Booking the call or Book now also sends one, with its own message.
+        var resent = false;
         function statusText() {
-          return fill(state.callBooked ? S.bookedNote : state.readyToBook ? S.readyNote : S.sentNote, { email: email });
+          return fill(resent ? S.resentNote : state.callBooked ? S.bookedNote : state.readyToBook ? S.readyNote : S.sentNote, { email: email });
         }
-        var status = h('p', { class: 'tfb-sent', 'aria-live': 'polite', hidden: !(state.packageSent || state.callBooked || state.readyToBook),
-          text: statusText() });
-        // how: 'booked' (Calendly), 'ready' (book without a call) or 'send' (just email it).
+        var willSend = canEmail && sig !== state.emailedSig;
+        // Shown once something was (or is about to be) sent on this visit, not for an unchanged package reopened later.
+        var status = h('p', { class: 'tfb-sent', 'aria-live': 'polite', text: statusText(),
+          hidden: !(willSend || (canEmail && sentThisVisit === sig) || state.callBooked || state.readyToBook) });
+        clearTimeout(autoTimer);
+        autoEmail = null;
+        if (willSend) {
+          var booked = state.bookedBefore || state.callBooked || state.readyToBook;
+          var again = !!state.emailedSig;
+          var snapshot = emailSummary(), snapTotal = est.total;
+          autoEmail = function () {
+            setState({ emailedSig: sig });
+            sentThisVisit = sig;
+            track(booked ? 'package_updated' : 'package_emailed', { total: snapTotal, again: again }, { summary: snapshot });
+          };
+          autoTimer = setTimeout(flushAutoEmail, 2500);
+        }
+        // how: 'booked' (Calendly), 'ready' (book without a call) or 'send' (another copy, on request).
         function sendNow(how) {
-          setState(how === 'booked' ? { callBooked: true, packageSent: true }
-                 : how === 'ready' ? { readyToBook: true, packageSent: true } : { packageSent: true });
-          track(how === 'booked' ? 'call_booked' : how === 'ready' ? 'ready_to_book' : 'package_sent', { total: E.estimate(cfg, state).total });
+          if (autoEmail && how !== 'send') { clearTimeout(autoTimer); autoEmail = null; } // the booking email covers it
+          setState(how === 'booked' ? { callBooked: true, packageSent: true, emailedSig: sig }
+                 : how === 'ready' ? { readyToBook: true, packageSent: true, emailedSig: sig } : { packageSent: true });
+          if (how === 'send' && autoEmail) { // it hadn't gone out yet: send it now rather than twice
+            flushAutoEmail(); resent = true; status.textContent = statusText(); status.hidden = false; return;
+          }
+          track(how === 'booked' ? 'call_booked' : how === 'ready' ? 'ready_to_book' : 'package_sent', { total: est.total },
+                { summary: emailSummary() });
+          resent = how === 'send';
           status.textContent = statusText();
           status.hidden = false;
           if (how !== 'send') { if (sendLink.parentNode) sendLink.parentNode.removeChild(sendLink); if (backLink.parentNode) backLink.parentNode.removeChild(backLink); }
         }
         onCalendlyBooked = function () { sendNow('booked'); };
-        var sendLink = h('button', { type: 'button', class: 'tfb-text-btn', text: S.send, onclick: function () { sendNow('send'); } });
+        var sendLink = canEmail ? h('button', { type: 'button', class: 'tfb-text-btn', text: status.hidden ? S.sendFirst : S.send,
+          onclick: function () { sendNow('send'); } }) : null;
         var backLink = h('button', { type: 'button', class: 'tfb-text-btn', text: S.bothOptions, onclick: function () { choose(null); } });
         // After "Book now", they can still change their mind and book the call.
         var callLink = h('button', { type: 'button', class: 'tfb-text-btn', text: S.switchToCall, onclick: function () {
           setState({ readyToBook: false });
           track('switched_to_call', {});
-          status.hidden = true;
           choose('call');
         } });
+
+        // Already booked (from their link): no need to choose a next step again. Changes are emailed automatically.
+        function updateBody() {
+          var call = state.bookedBefore === 'call';
+          return [h('div', { class: 'tfb-info-box tfb-update' }, [
+            h('h3', { class: 'tfb-section-title', id: 'tfb-cal-title', text: call ? S.updateCallTitle : S.updateBookTitle }),
+            h('p', { text: call ? S.updateCallText : S.updateBookText }),
+            call ? h('p', { class: 'tfb-fine', text: S.updateCallTime }) : null
+          ]), h('div', { class: 'tfb-send' }, [status, sendLink, call ? null : callLink])];
+        }
 
         // Two side by side choices: the meet and greet (step 2) or booking now (step 3).
         // Picking one hides the other; the calendar only loads once they choose the call.
@@ -796,6 +862,7 @@
           ]);
         }
         function nextBody() {
+          if (state.bookedBefore && !state.nextChoice && !state.callBooked) return updateBody();
           var c = state.nextChoice;
           var parts = [h('h3', { class: 'tfb-sr', id: 'tfb-cal-title', text: S.chooseTitle })];
           parts.push(h('div', { class: 'tfb-choices' + (c ? ' is-single' : '') },
@@ -806,7 +873,7 @@
           }
           var links = state.callBooked ? [status]
             : state.readyToBook ? [status, callLink]
-            : [sendLink, c ? backLink : null, status];
+            : [status, sendLink, c ? backLink : null];
           parts.push(h('div', { class: 'tfb-send' }, links));
           return parts;
         }
@@ -948,8 +1015,30 @@
     // Travel already worked out from their location: no need to ask.
     var tr = q.travel;
     if (tr && tr.label) { patch.inquiryTravel = { label: String(tr.label), price: tr.price == null ? null : +tr.price, perPerson: +tr.perPerson || 0 }; patch.travel = 'inquiry'; }
+    // The package they built before (saved with their link), when this browser has nothing newer.
+    var c = q.choices;
+    if (c && typeof c === 'object' && c.collection && !state.collection && cfg.collections[c.collection]) {
+      SAVED_FIELDS.forEach(function (k) { if (Object.prototype.hasOwnProperty.call(c, k)) patch[k] = c[k]; });
+      if (c.travel === 'inquiry' && !patch.inquiryTravel) patch.travel = null;
+      patch.reachedSummary = true;
+      restoredPackage = true;
+      // They already have this version in their inbox: only email it again once they change something.
+      patch.emailedSig = sigOf(E.estimate(cfg, Object.assign({}, state, patch)));
+    }
+    if (q.booked === 'call' || q.booked === 'book') patch.bookedBefore = q.booked;
     setState(patch);
   }
+
+  var SAVED_FIELDS = ['coverageChosen', 'budget', 'collection', 'coverage', 'additionalPhotographer', 'additionalVideographer',
+                      'filmPhotography', 'film', 'edits', 'bundle', 'travel', 'hoursSetFor'];
+  var restoredPackage = false;
+  // A short fingerprint of a package (its lines and total), to tell when it changed.
+  function sigOf(est) { return JSON.stringify(est.lines.map(function (l) { return [l.label, l.amount, !!l.quoted]; })) + '|' + est.total; }
+  // The automatic package email waits a moment, so quick changes on the summary send one email, not several.
+  // If they close the page first, it goes out as the page closes.
+  var autoEmail = null, autoTimer = null, sentThisVisit = null;
+  function flushAutoEmail() { clearTimeout(autoTimer); var f = autoEmail; autoEmail = null; if (f) f(); }
+  window.addEventListener('pagehide', flushAutoEmail);
 
   // Made up couple for the local preview only: open the preview with ?k=demo.
   var DEMO = { name1: 'Test Person', name2: 'Partner Person', email: 'test@example.com', date: '10/16/2027',
@@ -961,7 +1050,7 @@
     var key;
     try { key = new URLSearchParams(location.search).get(P.param || 'k'); } catch (e) { key = null; }
     if (!key) return done();
-    if (key !== 'demo') setState({ inquiryKey: key });
+    if (key !== 'demo' && key !== 'demobooked') setState({ inquiryKey: key });
     // Keep the key out of the address bar, history and analytics once it's read.
     try {
       var u = new URL(location.href); u.searchParams.delete(P.param || 'k');
@@ -969,6 +1058,12 @@
     } catch (e) {}
     var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     if (key === 'demo' && local) { applyInquiry(DEMO); return done(); }
+    // ?k=demobooked: the same couple coming back from their email after booking a meet and greet.
+    if (key === 'demobooked' && local) {
+      applyInquiry(Object.assign({}, DEMO, { booked: 'call', choices: { coverageChosen: true, budget: null, collection: 'classic',
+        coverage: 'both', film: 'highlight', edits: [], travel: 'inquiry' } }));
+      return done();
+    }
     if (!P.url) return done();
     fetch(P.url + '?' + encodeURIComponent(P.param || 'k') + '=' + encodeURIComponent(key), { credentials: 'omit' })
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -1229,7 +1324,8 @@
     document.addEventListener('keydown', onKey);
     loadInquiry(function () {
       var resume = savedStep();
-      show(resume && stepById(resume) ? resume : 'welcome', 1);
+      // From their email link, the package they built opens straight away.
+      show(resume && stepById(resume) ? resume : restoredPackage ? 'summary' : 'welcome', 1);
     });
   }
 

@@ -158,8 +158,8 @@
       total: 'Estimated total',
       estimateNote: 'This is an estimate. We’ll confirm the details together before anything is final.',
       payTitle: 'How payments work',
-      payDeposit: 'A {pct}% deposit of {deposit} books your date. The remaining {rest}%, {final}, is due one month before your {noun}.',
-      payPlan: 'Prefer smaller payments? Spread it into {n} monthly payments of {per}, starting today and finishing one month before your {noun}.',
+      payDeposit: 'A {pct}% deposit books your date. The remaining {rest}% is due one month before your {noun}.',
+      payPlan: 'Prefer smaller payments? Spread it into {n} monthly payments, starting today and finishing one month before your {noun}.',
       payTravel: 'Travel is added once it’s quoted.',
       doneEyebrow: 'Your estimate',
       nextEyebrow: 'Next step',
@@ -866,14 +866,14 @@
           return n;
         }
         function payTexts(e) {
-          var split = E.depositSplit(cfg, e.total);
+          // No dollar amounts for the deposit or monthly payments: card and bank fees at checkout change them.
           var pct = cfg.payment.depositPercent;
           var noun = E.nounFor(cfg, state);
-          var p = [fill(S.payDeposit, { pct: pct, rest: 100 - pct, deposit: E.formatUSD(split.deposit), final: E.formatUSD(split.final), noun: noun })];
+          var p = [fill(S.payDeposit, { pct: pct, rest: 100 - pct, noun: noun })];
           if (wedding) {
             // Monthly: first payment today, last one month before the wedding, so the count depends on their date.
             var plan = E.paymentPlan(e.total, new Date(), wedding);
-            if (plan.payments > 1) p.push(fill(S.payPlan, { n: plan.payments, per: E.formatUSD(plan.perPayment), noun: noun }));
+            if (plan.payments > 1) p.push(fill(S.payPlan, { n: plan.payments, noun: noun }));
           }
           if (e.plusTravel) p.push(S.payTravel);
           return p;

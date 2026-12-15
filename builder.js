@@ -23,6 +23,18 @@
     if (v && v !== 'next') { try { sessionStorage.removeItem(STORE_KEY); } catch (e) {} }
     return v;
   })();
+  // Your own browser: the "Reset builder" bookmark (tools/reset-bookmark.html) clears the builder and sets
+  // this flag, so your test runs are marked as tests in the Sheet. ?tfdev=on sets it too, ?tfdev=off clears it.
+  var DEV = (function () {
+    try {
+      var u = new URL(location.href), v = u.searchParams.get('tfdev');
+      if (v) {
+        if (v === 'on') localStorage.setItem('tfb_dev', '1'); else localStorage.removeItem('tfb_dev');
+        u.searchParams.delete('tfdev'); history.replaceState(null, '', u.pathname + u.search + u.hash);
+      }
+      return localStorage.getItem('tfb_dev') === '1';
+    } catch (e) { return false; }
+  })();
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   var COPY = {
@@ -83,23 +95,41 @@
     },
     travel: {
       eyebrow: 'Your location',
-      yours: 'Your inquiry mentions {place}.'
+      question: 'Where is your {noun}?',
+      yours: 'You mentioned {place}.',
+      guess: 'Based on {place}, I picked the closest match. Change it if anything looks off.'
+    },
+    // The page right after the welcome: what they're planning, when and where.
+    celebration: {
+      eyebrow: 'Your celebration',
+      title: 'First, tell me about your plans',
+      lede: 'This shapes the options and prices you’ll see.',
+      type: 'What are you planning?',
+      choose: 'Choose one',
+      date: '{Noun} date',
+      location: 'Where is it?',
+      locationHint: 'Venue, city and state. Outside the US? Add the country. No venue yet? Your city is perfect.',
+      fromInquiry: 'I filled this in from your inquiry. Change anything that’s off, then continue.',
+      errType: 'Please choose what you’re planning.',
+      errDate: 'Please choose your {noun} date.',
+      errPast: 'That date has already passed. Please check it.',
+      errLocation: 'Please add where it is, even just the city.'
     },
     details: {
-      eyebrow: 'Before we begin',
-      title: 'First, a little about you',
+      eyebrow: 'About you',
+      title: 'A little about you',
       lede: 'So I can save your package and send it to you when you’re done.',
       name1: 'Your name',
       name2: 'Your partner’s name',
       email: 'Email',
-      date: 'Wedding date',
+      heard: 'How did you hear about us?',
+      heardOther: 'Where did you hear about us?',
+      choose: 'Choose one',
       optional: 'optional',
       button: 'Start building',
       buttonHover: 'Let’s go',
       errName: 'Please add your name.',
-      errEmail: 'Please add an email I can reach you at.',
-      errDate: 'Please choose your wedding date.',
-      errPast: 'That date has already passed. Please check it.'
+      errEmail: 'Please add an email I can reach you at.'
     },
     summary: {
       eyebrow: 'Your package',
@@ -128,8 +158,8 @@
       total: 'Estimated total',
       estimateNote: 'This is an estimate. We’ll confirm the details together before anything is final.',
       payTitle: 'How payments work',
-      payDeposit: 'A {pct}% deposit of {deposit} books your date. The remaining {rest}%, {final}, is due one month before your wedding.',
-      payPlan: 'Prefer smaller payments? Spread it into {n} monthly payments of {per}, starting today and finishing one month before your wedding.',
+      payDeposit: 'A {pct}% deposit of {deposit} books your date. The remaining {rest}%, {final}, is due one month before your {noun}.',
+      payPlan: 'Prefer smaller payments? Spread it into {n} monthly payments of {per}, starting today and finishing one month before your {noun}.',
       payTravel: 'Travel is added once it’s quoted.',
       doneEyebrow: 'Your estimate',
       nextEyebrow: 'Next step',
@@ -147,8 +177,10 @@
     continue: 'Continue',
     continueHover: 'Next',
     back: 'Back',
+    forward: 'Forward',
     dockLabel: 'Your estimate',
     dockEmpty: 'Appears once you choose your hours',
+    dockEmptySession: 'Appears once you choose your coverage',
     dockPending: 'Pricing to come',
     recommended: 'Recommended for you'
   };
@@ -170,6 +202,14 @@
     name2: '',
     email: '',
     weddingDate: '',
+    eventType: '',      // wedding, elopement, engagement, couples, family, proposal or vowrenewal
+    heardFrom: '',      // how they heard about you (an id from config heardFrom)
+    heardOther: '',     // their words, when they chose "Somewhere else"
+    travelGuess: null,  // travel worked out from their location: {type, place, for}
+    travelPicked: false,// true once they choose travel themselves, so a guess never overrides them
+    leadSent: false,    // a visitor without a link has been added to your Couples sheet
+    inquiryLocation: '',// the place in their inquiry, so travel is worked out again if they change it
+    furthest: 0,        // the furthest page they've reached, so Forward can take them back there
     location: '',
     fromInquiry: false,
     callBooked: false,
@@ -256,11 +296,13 @@
     if (!state.inquiryKey && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
     var est = E.estimate(cfg, state);
     var body = JSON.stringify({
-      session: SESSION_ID, key: state.inquiryKey, event: name, props: props || {}, step: current,
+      session: SESSION_ID, key: state.inquiryKey, event: name, props: props || {}, step: current, test: DEV,
       at: new Date().toISOString(), total: est.total, plusTravel: est.plusTravel,
       lines: est.lines.map(function (l) { return { label: l.label, amount: l.amount, quoted: !!l.quoted }; }),
       choices: state,
       source: VISIT_SOURCE.utm, from: VISIT_SOURCE.from,
+      // Readable words for your Sheet, so it never needs its own copy of these lists.
+      eventLabel: state.eventType ? E.eventType(cfg, state).label : '', heardLabel: heardLabel(),
       summary: extra && extra.summary
     });
     try {
@@ -273,7 +315,28 @@
     clearTimeout(changeTimer);
     changeTimer = setTimeout(function () { report('changed'); }, 1500);
   }
-  window.addEventListener('pagehide', function () { if (changeTimer) { clearTimeout(changeTimer); report('changed'); } report('left'); });
+  // Time on each page: counts only while the page is on screen, so a tab left open overnight doesn't count.
+  // Sent as a page_time event when they move to another page or close the tab.
+  var pageClock = { step: null, since: 0, ms: 0 };
+  function startClock(id) { pageClock = { step: id, since: document.visibilityState === 'hidden' ? 0 : Date.now(), ms: 0 }; }
+  function stopClock() {
+    var c = pageClock;
+    if (!c.step) return null;
+    var ms = c.ms + (c.since ? Date.now() - c.since : 0);
+    pageClock = { step: null, since: 0, ms: 0 };
+    return { step: c.step, seconds: Math.min(3600, Math.round(ms / 1000)) };
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (!pageClock.step) return;
+    if (document.visibilityState === 'hidden') { if (pageClock.since) { pageClock.ms += Date.now() - pageClock.since; pageClock.since = 0; } }
+    else if (!pageClock.since) pageClock.since = Date.now();
+  });
+  window.addEventListener('pagehide', function () {
+    if (changeTimer) { clearTimeout(changeTimer); report('changed'); }
+    var t = stopClock();
+    if (t) report('page_time', { seconds: t.seconds });
+    report('left');
+  });
 
   // ---------- Helpers ----------
   function h(tag, attrs, children) {
@@ -471,67 +534,85 @@
       }
     },
     {
+      id: 'celebration',
+      label: COPY.celebration.eyebrow,
+      progress: 1,
+      // Couples from an inquiry see this filled in, to check and continue.
+      render: function () {
+        var D = COPY.celebration;
+        var F = formFields();
+        var dateLabel = F.labelText(function () { return fill(D.date, { Noun: capital(E.nounFor(cfg, state)) }); });
+        function validate() {
+          var bad = [];
+          F.showError('eventType', state.eventType ? null : D.errType); if (!state.eventType) bad.push('eventType');
+          var d = parseDate(state.weddingDate);
+          var msg = !d ? fill(D.errDate, { noun: E.nounFor(cfg, state) }) : (d < startOfToday() ? D.errPast : null);
+          F.showError('weddingDate', msg); if (msg) bad.push('weddingDate');
+          var loc = String(state.location || '').trim();
+          F.showError('location', loc ? null : D.errLocation); if (!loc) bad.push('location');
+          if (bad.length) F.inputs[bad[0]].focus();
+          return !bad.length;
+        }
+        var submit = button(COPY.continue, COPY.continueHover, { type: 'submit' });
+        return h('form', { novalidate: true, onsubmit: function (e) {
+          e.preventDefault();
+          if (!validate()) return;
+          track('celebration_submitted', { eventType: state.eventType });
+          if (state.inquiryTravel && String(state.location || '').trim() !== String(state.inquiryLocation || '').trim()) {
+            setState({ inquiryTravel: null, travel: state.travel === 'inquiry' ? null : state.travel });
+          }
+          guessTravel();
+          complete('celebration');
+        } }, [
+          h('h2', { class: 'tfb-title', tabindex: '-1', text: D.title }),
+          h('p', { class: 'tfb-lede', text: state.fromInquiry ? D.fromInquiry : D.lede }),
+          h('div', { class: 'tfb-fields' }, [
+            F.select('eventType', D.type, D.choose, (cfg.eventTypes || []).map(function (t) { return { value: t.id, label: t.label }; }),
+              { onChange: function (v) { setEventType(v); dateLabel.update(); } }),
+            F.field('weddingDate', dateLabel.node, 'date', { attrs: { min: isoDate(new Date()) } }),
+            F.field('location', D.location, 'text', { hint: D.locationHint, attrs: { autocomplete: 'off' } })
+          ]),
+          h('div', { class: 'tfb-actions' }, [submit])
+        ]);
+      }
+    },
+    {
       id: 'about',
       label: COPY.details.eyebrow,
-      progress: 1,
-      // Skipped when their inquiry already gave us everything.
-      skip: function (s) { return aboutComplete(s); },
+      progress: 2,
+      // Couples from an inquiry see this filled in, to check and continue.
       render: function () {
         var D = COPY.details;
-        var inputs = {};
-        var errors = {};
-        function field(key, label, type, opts) {
-          opts = opts || {};
-          var id = nextId(key);
-          var errId = id + '-err';
-          var input = h('input', Object.assign({ id: id, name: key, type: type, value: state[key] || '', class: 'tfb-input' }, opts.attrs || {}));
-          var err = h('p', { class: 'tfb-field-error', id: errId, hidden: true });
-          inputs[key] = input;
-          errors[key] = err;
-          input.addEventListener('input', function () {
-            var patch = {}; patch[key] = input.value; setState(patch);
-            if (!err.hidden) showError(key, null);
-          });
-          return h('div', { class: 'tfb-field' + (opts.half ? ' is-half' : '') }, [
-            h('label', { for: id, class: 'tfb-field-label' }, [label, opts.optional ? h('span', { class: 'tfb-optional', text: ' (' + D.optional + ')' }) : null]),
-            input,
-            err
-          ]);
-        }
-        function showError(key, msg) {
-          var err = errors[key], input = inputs[key];
-          err.hidden = !msg;
-          err.textContent = msg || '';
-          if (msg) { input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', err.id); }
-          else { input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); }
-        }
+        var F = formFields();
+        var other = F.field('heardOther', D.heardOther, 'text', { optional: true, attrs: { autocomplete: 'off' } });
+        other.hidden = state.heardFrom !== 'other';
         function validate() {
           var bad = [];
           var name = (state.name1 || '').trim();
           var email = (state.email || '').trim();
-          showError('name1', name ? null : D.errName); if (!name) bad.push('name1');
+          F.showError('name1', name ? null : D.errName); if (!name) bad.push('name1');
           var okEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-          showError('email', okEmail ? null : D.errEmail); if (!okEmail) bad.push('email');
-          var d = parseDate(state.weddingDate);
-          var msg = !d ? D.errDate : (d < startOfToday() ? D.errPast : null);
-          showError('weddingDate', msg); if (msg) bad.push('weddingDate');
-          if (bad.length) inputs[bad[0]].focus();
+          F.showError('email', okEmail ? null : D.errEmail); if (!okEmail) bad.push('email');
+          if (bad.length) F.inputs[bad[0]].focus();
           return !bad.length;
         }
         var submit = button(D.button, D.buttonHover, { type: 'submit' });
         return h('form', { novalidate: true, onsubmit: function (e) {
           e.preventDefault();
           if (!validate()) return;
-          track('about_submitted', {});
+          track('about_submitted', { heardFrom: state.heardFrom || undefined });
+          addLead();
           complete('about');
         } }, [
           h('h2', { class: 'tfb-title', tabindex: '-1', text: D.title }),
-          h('p', { class: 'tfb-lede', text: D.lede }),
+          h('p', { class: 'tfb-lede', text: state.fromInquiry ? COPY.celebration.fromInquiry : D.lede }),
           h('div', { class: 'tfb-fields' }, [
-            field('name1', D.name1, 'text', { half: true, attrs: { autocomplete: 'given-name' } }),
-            field('name2', D.name2, 'text', { half: true, optional: true, attrs: { autocomplete: 'off' } }),
-            field('email', D.email, 'email', { attrs: { autocomplete: 'email', inputmode: 'email' } }),
-            field('weddingDate', D.date, 'date', { half: true, attrs: { min: isoDate(new Date()) } })
+            F.field('name1', D.name1, 'text', { half: true, attrs: { autocomplete: 'given-name' } }),
+            F.field('name2', D.name2, 'text', { half: true, optional: true, attrs: { autocomplete: 'off' } }),
+            F.field('email', D.email, 'email', { attrs: { autocomplete: 'email', inputmode: 'email' } }),
+            F.select('heardFrom', D.heard, D.choose, (cfg.heardFrom || []).map(function (o) { return { value: o.id, label: o.label }; }),
+              { optional: true, onChange: function (v) { other.hidden = v !== 'other'; } }),
+            other
           ]),
           h('div', { class: 'tfb-actions' }, [submit])
         ]);
@@ -540,7 +621,7 @@
     {
       id: 'coverage',
       label: COPY.coverage.eyebrow,
-      progress: 2,
+      progress: 3,
       render: function () {
         var cont = button(COPY.continue, COPY.continueHover, { type: 'submit' });
         cont.disabled = !state.coverageChosen;
@@ -548,10 +629,14 @@
           h('h2', { class: 'tfb-title', tabindex: '-1', text: COPY.coverage.title }),
           h('p', { class: 'tfb-lede', text: COPY.coverage.lede }),
           radioGroup('coverage', COPY.coverage.title,
-            E.coverageChoices(cfg).map(function (c) { return { value: c.id, label: c.label, desc: c.desc }; }),
+            E.coverageChoices(cfg).map(function (c) {
+              var desc = E.isSession(cfg, state) ? (cfg.session.coverageDesc || {})[c.id] || c.desc : c.desc;
+              return { value: c.id, label: c.label, desc: desc };
+            }),
             state.coverageChosen ? state.coverage : null,
             function (value, viaPointer) {
               var patch = { coverage: value, coverageChosen: true };
+              if (E.isSession(cfg, state)) patch.collection = 'session'; // one price list, no hours to pick
               // Budget ranges differ by coverage, so an answer from another set no longer applies.
               if (value !== state.coverage) patch.budget = null;
               setState(patch);
@@ -565,8 +650,8 @@
     {
       id: 'budget',
       label: COPY.budget.eyebrow,
-      progress: 3,
-      skip: function (s) { return !E.budgetSet(cfg, s.coverage); },
+      progress: 4,
+      skip: function (s) { return E.isSession(cfg, s) || !E.budgetSet(cfg, s.coverage); },
       render: function () {
         var set = E.budgetSet(cfg, state.coverage);
         // Start on the range most couples choose, so Continue is ready.
@@ -592,7 +677,8 @@
     {
       id: 'hours',
       label: COPY.hours.eyebrow,
-      progress: 4,
+      progress: 5,
+      skip: function (s) { return E.isSession(cfg, s); }, // sessions are up to two hours
       render: function () {
         var cont = button(COPY.continue, COPY.continueHover, { type: 'submit' });
         cont.disabled = !state.collection;
@@ -626,12 +712,13 @@
     {
       id: 'extras',
       label: COPY.extras.eyebrow,
-      progress: 5,
+      progress: 6,
       render: function () {
-        var c = cfg.collections[state.collection];
-        var keys = E.extrasFor(cfg, state.coverage, state.collection);
+        var c = E.packageFor(cfg, state) || {};
+        var keys = E.extrasFor(cfg, state.coverage, c);
+        function extraDesc(k) { return (E.isSession(cfg, state) && (cfg.session.extrasDesc || {})[k]) || cfg.extras[k].desc; }
         var checks = keys.filter(function (k) { return k === 'filmPhotography'; }).map(function (k) {
-          return { value: k, label: cfg.extras[k].label, desc: cfg.extras[k].desc, price: plus(c[k]) };
+          return { value: k, label: cfg.extras[k].label, desc: extraDesc(k), price: plus(c[k]) };
         });
         var body = [];
         if (checks.length) {
@@ -643,20 +730,20 @@
         if (team.length) {
           body.push(h('div', { class: 'tfb-options' }, team.map(function (k) {
             var x = cfg.extras[k];
-            return qtyCard(k, x.label, x.desc, plus(c[k]) + COPY.each, E.teamCount(state[k]), cfg.maxTeam || 3, function (n) {
+            return qtyCard(k, x.label, extraDesc(k), plus(c[k]) + COPY.each, E.teamCount(state[k]), cfg.maxTeam || 3, function (n) {
               var patch = {}; patch[k] = n; setState(patch);
             });
           })));
         }
-        var intro = (cfg.extrasIntro || {})[state.coverage] || COPY.extras.lede;
+        var intro = ((E.isSession(cfg, state) ? cfg.session.extrasIntro : cfg.extrasIntro) || {})[state.coverage] || COPY.extras.lede;
         return stepForm('extras', COPY.extras.title, intro, body);
       }
     },
     {
       id: 'film',
       label: COPY.film.eyebrow,
-      progress: 6,
-      skip: function (s) { return !E.includesVideo(s); },
+      progress: 7,
+      skip: function (s) { return !E.includesVideo(s) || E.isSession(cfg, s); },
       render: function () {
         var options = Object.keys(cfg.films).map(function (id) {
           var up = E.filmUpgrade(cfg, id, state.collection);
@@ -673,8 +760,8 @@
     {
       id: 'edits',
       label: COPY.edits.eyebrow,
-      progress: 7,
-      skip: function (s) { return !E.includesVideo(s); },
+      progress: 8,
+      skip: function (s) { return !E.includesVideo(s) || E.isSession(cfg, s); },
       render: function () {
         var all = Object.keys(cfg.edits);
         var b = cfg.documentaryBundle;
@@ -721,17 +808,21 @@
     {
       id: 'travel',
       label: COPY.travel.eyebrow,
-      progress: 8,
+      progress: 9,
       skip: function () { return !cfg.travel || (state.travel === 'inquiry' && !!state.inquiryTravel); },
       render: function () {
-        var options = cfg.travel.options.map(function (o) {
+        var options = E.travelOptions(cfg, state).map(function (o) {
           return { value: o.id, label: o.label, desc: o.desc,
                    price: o.price == null ? COPY.quoted : o.price === 0 ? COPY.included : plus(E.travelPrice(cfg, state, o)) };
         });
-        var lede = state.location ? fill(COPY.travel.yours, { place: state.location }) : null;
-        var form = stepForm('travel', cfg.travel.question, lede, [
-          radioGroup('travel', cfg.travel.question, options, state.travel, function (value, viaPointer) {
-            setState({ travel: value });
+        var g = state.travelGuess;
+        var guessed = g && g.place && g.for === state.location && !state.travelPicked && E.travelFromGuess(cfg, state, g.type) === state.travel;
+        var lede = guessed ? fill(COPY.travel.guess, { place: g.place })
+          : state.location ? fill(COPY.travel.yours, { place: state.location }) : null;
+        var question = fill(COPY.travel.question, { noun: E.nounFor(cfg, state) });
+        var form = stepForm('travel', question, lede, [
+          radioGroup('travel', question, options, state.travel, function (value, viaPointer) {
+            setState({ travel: value, travelPicked: true });
             form.enableContinue();
             if (viaPointer) autoAdvance('travel');
           })
@@ -742,7 +833,7 @@
     {
       id: 'summary',
       label: COPY.summary.eyebrow,
-      progress: 9,
+      progress: 10,
       render: function () {
         var S = COPY.summary;
         var est = E.estimate(cfg, state);
@@ -777,11 +868,12 @@
         function payTexts(e) {
           var split = E.depositSplit(cfg, e.total);
           var pct = cfg.payment.depositPercent;
-          var p = [fill(S.payDeposit, { pct: pct, rest: 100 - pct, deposit: E.formatUSD(split.deposit), final: E.formatUSD(split.final) })];
+          var noun = E.nounFor(cfg, state);
+          var p = [fill(S.payDeposit, { pct: pct, rest: 100 - pct, deposit: E.formatUSD(split.deposit), final: E.formatUSD(split.final), noun: noun })];
           if (wedding) {
             // Monthly: first payment today, last one month before the wedding, so the count depends on their date.
             var plan = E.paymentPlan(e.total, new Date(), wedding);
-            if (plan.payments > 1) p.push(fill(S.payPlan, { n: plan.payments, per: E.formatUSD(plan.perPayment) }));
+            if (plan.payments > 1) p.push(fill(S.payPlan, { n: plan.payments, per: E.formatUSD(plan.perPayment), noun: noun }));
           }
           if (e.plusTravel) p.push(S.payTravel);
           return p;
@@ -915,7 +1007,7 @@
         }
         var cal = h('section', { class: 'tfb-cal', id: 'tfb-next-step', 'aria-labelledby': 'tfb-cal-title' }, nextBody());
 
-        if (!refreshing) track('package_viewed', { total: est.total, coverage: state.coverage, hours: (cfg.collections[state.collection] || {}).hours });
+        if (!refreshing) track('package_viewed', { total: est.total, coverage: state.coverage, hours: (E.packageFor(cfg, state) || {}).hours, eventType: state.eventType || 'wedding' });
 
         return h('div', { class: 'tfb-summary' }, [
           numberedHead('1', S.doneEyebrow, h('h2', { class: 'tfb-title', tabindex: '-1', text: S.title }),
@@ -943,7 +1035,7 @@
       }
     }
   ];
-  var TOTAL_PROGRESS = 9; // coverage, budget, hours, extras, film, add ons, travel, details, summary
+  var TOTAL_PROGRESS = 10; // celebration, about, coverage, budget, hours, extras, film, add ons, travel, summary
 
   // The three steps, shown on the welcome screen. `current` marks where they are.
   function stepList(current) {
@@ -1017,8 +1109,131 @@
     return a.join(' and ');
   }
   function aboutComplete(s) {
+    return !!(String(s.name1 || '').trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s.email || '').trim()));
+  }
+  function celebrationComplete(s) {
     var d = parseDate(s.weddingDate);
-    return !!(String(s.name1 || '').trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s.email || '').trim()) && d && d >= startOfToday());
+    return !!(s.eventType && d && d >= startOfToday() && String(s.location || '').trim());
+  }
+  function capital(t) { t = String(t || ''); return t.charAt(0).toUpperCase() + t.slice(1); }
+
+  // Switching between a wedding and a session changes the whole price list, so their wedding
+  // choices (hours, budget, films) are cleared and travel is matched to the new choices.
+  function setEventType(id) {
+    var was = E.isSession(cfg, state);
+    var patch = { eventType: id };
+    var next = Object.assign({}, state, patch);
+    if (E.isSession(cfg, next) !== was) {
+      Object.assign(patch, { collection: E.isSession(cfg, next) ? (state.coverageChosen ? 'session' : null) : null,
+        budget: null, hoursSetFor: null, film: 'highlight', edits: [], bundle: false, reachedSummary: false });
+      if (state.travel !== 'inquiry') { patch.travel = null; patch.travelPicked = false; }
+    }
+    setState(patch);
+    applyGuess();
+  }
+
+  // Their travel, worked out from their location by your Google script (Google Maps).
+  // Picked for them on the travel page; they can always change it.
+  function guessTravel() {
+    var loc = String(state.location || '').trim();
+    var P = cfg.prefill || {};
+    if (!loc || !P.url) return;
+    if (state.travelGuess && state.travelGuess.for === loc) { applyGuess(); return; }
+    if (!state.travelPicked && state.travel !== 'inquiry') setState({ travel: null });
+    fetch(P.url, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain' },
+                   body: JSON.stringify({ type: 'where', location: loc.slice(0, 200) }) })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (g) {
+        if (!g || !g.type || String(state.location || '').trim() !== loc) return;
+        setState({ travelGuess: { type: String(g.type), place: String(g.place || loc).slice(0, 120), for: loc } });
+        applyGuess();
+      })
+      .catch(function () {}); // no guess: they pick travel themselves
+  }
+  function applyGuess() {
+    var g = state.travelGuess;
+    if (!g || state.travelPicked || state.travel === 'inquiry' || g.for !== String(state.location || '').trim()) return;
+    var id = E.travelFromGuess(cfg, state, g.type);
+    if (id && id !== state.travel) setState({ travel: id });
+  }
+
+  // A visitor without a personal link becomes a lead once they share their name and email:
+  // your script adds them to the Couples sheet and Notion and gives them a key, so everything
+  // after this is saved to their row and their emails link back to their package.
+  function heardLabel() {
+    var o = (cfg.heardFrom || []).filter(function (x) { return x.id === state.heardFrom; })[0];
+    return o ? o.label + (state.heardFrom === 'other' && state.heardOther ? ': ' + state.heardOther : '') : '';
+  }
+  function addLead() {
+    if (state.inquiryKey || state.leadSent || !cfg.activityUrl) return;
+    if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return; // local testing stays out of your Sheet
+    setState({ leadSent: true });
+    var body = JSON.stringify({
+      type: 'lead', session: SESSION_ID, test: DEV,
+      name1: state.name1, name2: state.name2, email: state.email,
+      eventType: state.eventType, eventLabel: E.eventType(cfg, state).label || '',
+      date: state.weddingDate, location: state.location,
+      heardFrom: heardLabel(),
+      source: VISIT_SOURCE.utm, from: VISIT_SOURCE.from
+    });
+    fetch(cfg.activityUrl, { method: 'POST', body: body, credentials: 'omit', headers: { 'Content-Type': 'text/plain' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (res) { if (res && res.key && !state.inquiryKey) setState({ inquiryKey: String(res.key) }); })
+      .catch(function () { setState({ leadSent: false }); });
+  }
+
+  // Shared form pieces for the two detail pages: text fields, dropdowns and their error messages.
+  function formFields() {
+    var inputs = {}, errors = {};
+    function wrap(key, labelNode, control, opts) {
+      var err = h('p', { class: 'tfb-field-error', id: control.id + '-err', hidden: true });
+      errors[key] = err;
+      inputs[key] = control;
+      return h('div', { class: 'tfb-field' + (opts.half ? ' is-half' : '') }, [
+        h('label', { for: control.id, class: 'tfb-field-label' }, [labelNode, opts.optional ? h('span', { class: 'tfb-optional', text: ' (' + COPY.details.optional + ')' }) : null]),
+        control,
+        opts.hint ? h('p', { class: 'tfb-field-hint', text: opts.hint }) : null,
+        err
+      ]);
+    }
+    return {
+      inputs: inputs,
+      field: function (key, label, type, opts) {
+        opts = opts || {};
+        var input = h('input', Object.assign({ id: nextId(key), name: key, type: type, value: state[key] || '', class: 'tfb-input' }, opts.attrs || {}));
+        input.addEventListener('input', function () {
+          var patch = {}; patch[key] = input.value; setState(patch);
+          if (!errors[key].hidden) this.showError(key, null);
+        }.bind(this));
+        return wrap(key, label, input, opts);
+      },
+      select: function (key, label, placeholder, options, opts) {
+        opts = opts || {};
+        var sel = h('select', { id: nextId(key), name: key, class: 'tfb-input tfb-select' },
+          [h('option', { value: '', text: placeholder, disabled: !opts.optional, selected: !state[key] })].concat(options.map(function (o) {
+            return h('option', { value: o.value, text: o.label, selected: state[key] === o.value });
+          })));
+        var self = this;
+        sel.addEventListener('change', function () {
+          if (opts.onChange) opts.onChange(sel.value); else { var patch = {}; patch[key] = sel.value; setState(patch); }
+          if (opts.onChange && key !== 'eventType') { var p2 = {}; p2[key] = sel.value; setState(p2); }
+          if (!errors[key].hidden) self.showError(key, null);
+        });
+        return wrap(key, label, sel, opts);
+      },
+      // A label whose words follow other answers, like "Session date" once they pick a session.
+      labelText: function (fn) {
+        var node = document.createTextNode(fn());
+        return { node: node, update: function () { node.textContent = fn(); } };
+      },
+      showError: function (key, msg) {
+        var err = errors[key], input = inputs[key];
+        err.hidden = !msg;
+        err.textContent = msg || '';
+        if (msg) { input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', err.id); }
+        else { input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); }
+      }
+    };
   }
 
   // Details from their inquiry, looked up from the key in their personal link.
@@ -1030,6 +1245,8 @@
     put('name1', q.name1); put('name2', q.name2); put('email', q.email);
     put('weddingDate', E.dateFromInquiry(q.date));
     put('location', q.location);
+    if (q.location) patch.inquiryLocation = String(q.location);
+    put('eventType', E.eventFromInquiry(q.eventType || q.coverage));
     var cov = E.coverageFromInquiry(q.coverage);
     if (cov && !state.coverageChosen) { patch.coverage = cov; patch.coverageChosen = true; }
     var covNow = patch.coverage || state.coverage;
@@ -1040,7 +1257,7 @@
     if (tr && tr.label) { patch.inquiryTravel = { label: String(tr.label), price: tr.price == null ? null : +tr.price, perPerson: +tr.perPerson || 0 }; patch.travel = 'inquiry'; }
     // The package they built before (saved with their link), when this browser has nothing newer.
     var c = q.choices;
-    if (c && typeof c === 'object' && c.collection && !state.collection && cfg.collections[c.collection]) {
+    if (c && typeof c === 'object' && c.collection && !state.collection && (cfg.collections[c.collection] || c.collection === 'session')) {
       SAVED_FIELDS.forEach(function (k) { if (Object.prototype.hasOwnProperty.call(c, k)) patch[k] = c[k]; });
       if (c.travel === 'inquiry' && !patch.inquiryTravel) patch.travel = null;
       patch.reachedSummary = true;
@@ -1052,7 +1269,7 @@
     setState(patch);
   }
 
-  var SAVED_FIELDS = ['coverageChosen', 'budget', 'collection', 'coverage', 'additionalPhotographer', 'additionalVideographer',
+  var SAVED_FIELDS = ['eventType', 'coverageChosen', 'budget', 'collection', 'coverage', 'additionalPhotographer', 'additionalVideographer',
                       'filmPhotography', 'film', 'edits', 'bundle', 'travel', 'hoursSetFor'];
   var restoredPackage = false;
   // A short fingerprint of a package (its lines and total), to tell when it changed.
@@ -1132,6 +1349,7 @@
 
   // ---------- Shell ----------
   var toPackage;
+  var fwdBtn;
   var root, card, stage, progressFill, topbar, backBtn, eyebrow, dock, dockValue, dockSub, live;
   var advanceTimer = null;
 
@@ -1141,10 +1359,14 @@
     backBtn = h('button', { type: 'button', class: 'tfb-back', onclick: goBack }, [
       svgArrow(), h('span', { text: COPY.back })
     ]);
+    // Forward returns to pages they've already reached, once this page is answered.
+    fwdBtn = h('button', { type: 'button', class: 'tfb-back tfb-forward', onclick: goForward, hidden: true }, [
+      h('span', { text: COPY.forward }), svgArrow()
+    ]);
     eyebrow = h('p', { class: 'tfb-eyebrow' });
     toPackage = h('button', { type: 'button', class: 'tfb-link-btn tfb-to-package', text: COPY.summary.backToPackage, hidden: true,
       onclick: function () { show('summary', 1); } });
-    topbar = h('div', { class: 'tfb-topbar' }, [backBtn, h('div', { class: 'tfb-topbar-end' }, [toPackage, eyebrow])]);
+    topbar = h('div', { class: 'tfb-topbar' }, [h('div', { class: 'tfb-topbar-start' }, [backBtn, fwdBtn]), h('div', { class: 'tfb-topbar-end' }, [toPackage, eyebrow])]);
     stage = h('div', { class: 'tfb-stage' });
     card = h('section', { class: 'tfb-card', 'aria-label': 'Package builder' }, [
       h('div', { class: 'tfb-progress', role: 'progressbar', 'aria-label': 'Progress', 'aria-valuemin': '0', 'aria-valuemax': String(TOTAL_PROGRESS) }, [progressFill]),
@@ -1187,7 +1409,10 @@
     if (!step) return;
     clearTimeout(advanceTimer);
     var prev = current;
+    var spent = stopClock(); // the page they're leaving, reported under its own name
+    if (spent) track('page_time', { seconds: spent.seconds });
     current = id;
+    startClock(id);
     save();
 
     var el = h('div', { class: 'tfb-step', 'data-step': id }, [step.render()]);
@@ -1195,10 +1420,14 @@
 
     topbar.hidden = id === 'welcome';
     backBtn.hidden = !prevStep(id);
+    var at = indexOf(id);
+    if (at > (state.furthest || 0)) { state.furthest = at; save(); }
+    var nx = nextStep(id);
+    fwdBtn.hidden = !nx || id === 'summary' || indexOf(nx.id) > (state.furthest || 0);
     eyebrow.textContent = step.label || '';
     // After seeing their package once, couples can jump straight back to it from any step.
     if (id === 'summary' && !state.reachedSummary) setState({ reachedSummary: true });
-    var canJump = state.reachedSummary && id !== 'summary' && id !== 'welcome' && id !== 'about';
+    var canJump = state.reachedSummary && id !== 'summary' && id !== 'welcome' && id !== 'about' && id !== 'celebration';
     toPackage.hidden = !canJump;
     eyebrow.hidden = canJump;
     progressFill.style.width = (step.progress / TOTAL_PROGRESS * 100) + '%';
@@ -1265,6 +1494,13 @@
     clearTimeout(advanceTimer);
     advanceTimer = setTimeout(function () { if (current === id) complete(id); }, reduceMotion ? 150 : 420);
   }
+  // Forward submits the page like Continue, so answers are checked and saved the same way.
+  function goForward() {
+    var el = stage.lastElementChild;
+    var form = el && el.querySelector('form');
+    if (form && form.requestSubmit) form.requestSubmit();
+    else complete(current);
+  }
   function goBack() {
     var p = prevStep(current);
     if (p) show(p.id, -1);
@@ -1285,8 +1521,8 @@
     // The summary shows the full total itself, so the dock steps aside there.
     dock.classList.toggle('is-visible', current !== 'welcome' && current !== 'summary');
     var est = E.estimate(cfg, state);
-    if (!state.collection) {
-      dockValue.textContent = COPY.dockEmpty;
+    if (!E.hasPackage(cfg, state)) {
+      dockValue.textContent = E.isSession(cfg, state) ? COPY.dockEmptySession : COPY.dockEmpty;
       dockValue.classList.add('is-empty');
       dockSub.textContent = '';
       shownTotal = null;

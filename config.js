@@ -57,6 +57,64 @@ window.TF_BUILDER_CONFIG = {
     }
   },
 
+  // What they're planning: the first question. pricing 'wedding' uses the collections above,
+  // 'session' uses the session below. noun fills in phrases like "Wedding date" and "Where is your session?".
+  eventTypes: [
+    { id: 'wedding',    label: 'Wedding',           noun: 'wedding',     pricing: 'wedding' },
+    { id: 'elopement',  label: 'Elopement',         noun: 'elopement',   pricing: 'wedding' },
+    { id: 'engagement', label: 'Engagement session', noun: 'session',    pricing: 'session', short: 'Engagement' },
+    { id: 'couples',    label: 'Couples portraits', noun: 'session',     pricing: 'session', short: 'Couples' },
+    { id: 'family',     label: 'Family session',    noun: 'session',     pricing: 'session', short: 'Family' },
+    { id: 'proposal',   label: 'Proposal',          noun: 'proposal',    pricing: 'session', short: 'Proposal' },
+    { id: 'vowrenewal', label: 'Vow renewal',       noun: 'vow renewal', pricing: 'session', short: 'Vow renewal' }
+  ],
+
+  // Portrait sessions, proposals and vow renewals: up to two hours, one price, no hours or budget question.
+  session: {
+    label: 'Session',
+    hours: 2,
+    photo: 700,
+    videoOnly: 700,
+    photoVideo: 1300,         // a photographer and a videographer, $100 less than both on their own
+    additionalPhotographer: 400,
+    additionalVideographer: 400,
+    filmPhotography: 200,
+    albumCredit: 0,
+    includes: {
+      photoVideo: 'Includes a second shooter and a 1 to 3 minute film',
+      videoOnly: 'Includes a 1 to 3 minute film'
+    },
+    coverageDesc: {
+      both:  'The whole story, in stills and in motion.',
+      photo: 'Fine art photographs of your session.',
+      video: 'A 1 to 3 minute film of your session.'
+    },
+    extrasIntro: {
+      both:  'Your session already includes me and a second shooter. Add film photography, or grow your team.',
+      photo: 'Your session already includes me as your photographer. Add film photography, or grow your team.',
+      video: 'Your session already includes me as your videographer. Add another videographer for even more angles.'
+    },
+    // Extras wording for a session, where the wedding wording talks about the day.
+    extrasDesc: {
+      filmPhotography: 'A mix of 35mm, medium format and instant film, woven through your session.',
+      additionalVideographer: 'Another videographer for more angles and more moments.'
+    }
+  },
+
+  // "How did you hear about me?" on the About you page. Optional.
+  heardFrom: [
+    { id: 'instagram', label: 'Instagram' },
+    { id: 'tiktok',    label: 'TikTok' },
+    { id: 'facebook',  label: 'Facebook' },
+    { id: 'pinterest', label: 'Pinterest' },
+    { id: 'google',    label: 'Google' },
+    { id: 'ai',        label: 'An AI assistant' },
+    { id: 'friend',    label: 'A friend or past client' },
+    { id: 'vendor',    label: 'A venue or vendor' },
+    { id: 'knot',      label: 'The Knot or WeddingWire' },
+    { id: 'other',     label: 'Somewhere else' }
+  ],
+
   // A couple chooses exactly one film. The highlight reel comes with every video package.
   // Upgrades replace the reel, so the couple pays only the difference, which depends on the collection.
   films: {
@@ -150,7 +208,7 @@ window.TF_BUILDER_CONFIG = {
     }
   },
 
-  // "Where is your wedding?" price is for one person. perPerson is added for each other person on the team
+  // Travel, for weddings and sessions alike. price is for one person. perPerson is added for each other person on the team
   // (the built in second videographer and any additional shooters).
   // price null means quoted separately: the total then reads "plus travel".
   travel: {
@@ -159,7 +217,7 @@ window.TF_BUILDER_CONFIG = {
       { id: 'local',     label: 'Within 100 miles of Phoenix', desc: 'The Valley, Casa Grande, Wickenburg and nearby.', price: 0 },
       { id: 'daytrip',   label: 'A day trip in Arizona',       desc: 'Tucson, Sedona, Flagstaff, Prescott and similar.', price: 150, perPerson: 100 },
       { id: 'overnight', label: 'An overnight in Arizona',     desc: 'Pinetop, Greer, Show Low, Page and similar. Covers lodging, gas and food.', price: 600, perPerson: 300 },
-      { id: 'outside',   label: 'Outside Arizona',             desc: 'For weddings out of state or out of the country. Travel is quoted separately.', price: null }
+      { id: 'outside',   label: 'Outside Arizona',             desc: 'Out of state or out of the country. Travel is quoted separately.', price: null }
     ],
     lineLabel: 'Travel',
     includedText: 'Included',

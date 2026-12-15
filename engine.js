@@ -42,9 +42,36 @@
     return set && set.preselect ? set.preselect : null;
   }
 
-  // Extras that apply to a coverage and collection, in display order.
-  function extrasFor(cfg, coverage, collectionId) {
-    var c = cfg.collections[collectionId] || {};
+  // ---- What they're planning ----
+  // The event type entry for a state. Older saved answers have none, and those were all weddings.
+  function eventType(cfg, s) {
+    var list = cfg.eventTypes || [];
+    var id = s && s.eventType;
+    return list.filter(function (e) { return e.id === id; })[0] || list[0] || { id: 'wedding', noun: 'wedding', pricing: 'wedding' };
+  }
+  // Sessions (portraits, proposals, vow renewals) have one two hour price instead of wedding collections.
+  function isSession(cfg, s) { return !!cfg.session && eventType(cfg, s).pricing === 'session'; }
+  // The price list in use: the session, or the wedding collection they picked.
+  function packageFor(cfg, s) { return isSession(cfg, s) ? cfg.session : cfg.collections[s.collection]; }
+  // Whether there's a package to price yet: sessions once coverage is picked, weddings once hours are.
+  function hasPackage(cfg, s) { return isSession(cfg, s) ? !!s.coverageChosen : !!cfg.collections[s.collection]; }
+  // "Wedding date", "Session date": the noun with a capital.
+  function nounFor(cfg, s) { return eventType(cfg, s).noun || 'wedding'; }
+  // An event type id from inquiry text ("Engagement session", "Elopement"), or 'wedding'.
+  function eventFromInquiry(text) {
+    var t = String(text || '').toLowerCase();
+    if (/elope/.test(t)) return 'elopement';
+    if (/engage/.test(t)) return 'engagement';
+    if (/famil/.test(t)) return 'family';
+    if (/propos/.test(t)) return 'proposal';
+    if (/vow renew|renewal/.test(t)) return 'vowrenewal';
+    if (/couples? (session|portrait)|portrait/.test(t)) return 'couples';
+    return 'wedding';
+  }
+
+  // Extras that apply to a coverage and package, in display order. pkg is a collection id or the package itself.
+  function extrasFor(cfg, coverage, pkg) {
+    var c = (typeof pkg === 'string' ? cfg.collections[pkg] : pkg) || {};
     var keys = [];
     if (coverage !== 'video') keys.push('filmPhotography');
     if (coverage !== 'video') keys.push('additionalPhotographer');
@@ -101,15 +128,26 @@
     return f && f.upgrade && f.upgrade[collectionId] != null ? f.upgrade[collectionId] : 0;
   }
 
+  // The travel choices, by distance. Weddings and sessions use the same ones.
+  function travelOptions(cfg) {
+    return cfg.travel ? cfg.travel.options : [];
+  }
+
   function travelOption(cfg, id, state) {
     // Travel worked out from their inquiry: {label, price (null when quoted separately), perPerson}.
     if (id === 'inquiry' && state && state.inquiryTravel) {
       var q = state.inquiryTravel;
       return { id: 'inquiry', label: q.label, price: q.price == null ? null : +q.price, perPerson: +q.perPerson || 0, fromInquiry: true };
     }
-    var t = cfg.travel;
-    if (!t || !id) return null;
-    return t.options.filter(function (o) { return o.id === id; })[0] || null;
+    if (!id) return null;
+    return travelOptions(cfg, state).filter(function (o) { return o.id === id; })[0] || null;
+  }
+
+  // The travel choice that matches where they said it is. type comes from Google Maps:
+  // local, daytrip, overnight (all in Arizona) or outside. Null when it doesn't fit this event's choices.
+  function travelFromGuess(cfg, state, type) {
+    if (!type) return null;
+    return travelOptions(cfg, state).some(function (o) { return o.id === type; }) ? type : null;
   }
 
   // How many people travel: me, the built in second videographer, and any additional shooters.
@@ -138,7 +176,8 @@
   function estimate(cfg, state) {
     var lines = [];
     var pending = false;
-    var c = cfg.collections[state.collection];
+    var session = isSession(cfg, state);
+    var c = packageFor(cfg, state);
     var empty = { lines: lines, subtotal: 0, total: 0, plusTravel: false, albumCredit: 0, pending: false };
     if (!c) return empty;
     var hrs = c.hours + ' hours';
@@ -150,7 +189,15 @@
       if (detail) l.detail = detail;
       lines.push(l);
     }
-    if (state.coverage === 'both') base(c.photoVideo, c.label + ' photo + video, ' + hrs, inc.photoVideo);
+    if (session) {
+      // "Family photo + video session, up to 2 hours"
+      var who = eventType(cfg, state).short || 'Portrait';
+      var si = c.includes || {};
+      if (state.coverage === 'both') base(c.photoVideo, who + ' photo + video session, up to ' + hrs, si.photoVideo);
+      else if (state.coverage === 'photo') base(c.photo, who + ' photo session, up to ' + hrs);
+      else if (state.coverage === 'video') base(c.videoOnly, who + ' video session, up to ' + hrs, si.videoOnly);
+    }
+    else if (state.coverage === 'both') base(c.photoVideo, c.label + ' photo + video, ' + hrs, inc.photoVideo);
     else if (state.coverage === 'photo') base(c.photo, c.label + ' photo coverage, ' + hrs);
     else if (state.coverage === 'video') base(c.videoOnly, c.label + ' video coverage, ' + hrs, inc.videoOnly);
 
@@ -168,7 +215,10 @@
 
     if (includesVideo(state)) {
       team('additionalVideographer');
+    }
 
+    // Wedding films: longer films and full length edits. Sessions come with their short film only.
+    if (includesVideo(state) && !session) {
       var filmId = state.film && cfg.films[state.film] ? state.film : 'highlight';
       if (filmId !== 'highlight') {
         lines.push({ key: 'film', label: cfg.films[filmId].label + ', in place of the highlight reel',
@@ -187,7 +237,8 @@
     }
 
     var subtotal = lines.reduce(function (sum, l) { return sum + l.amount; }, 0);
-    var total = roundNearest(subtotal, cfg.roundTo);
+    // Wedding packages round to the nearest $100. Session prices are exact, so $750 stays $750.
+    var total = roundNearest(subtotal, session ? 0 : cfg.roundTo);
 
     // Travel goes on after rounding.
     var plusTravel = false;
@@ -255,6 +306,14 @@
 
   return {
     estimate: estimate,
+    eventType: eventType,
+    isSession: isSession,
+    packageFor: packageFor,
+    hasPackage: hasPackage,
+    nounFor: nounFor,
+    eventFromInquiry: eventFromInquiry,
+    travelOptions: travelOptions,
+    travelFromGuess: travelFromGuess,
     roundNearest: roundNearest,
     filmUpgrade: filmUpgrade,
     travelOption: travelOption,

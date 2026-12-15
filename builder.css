@@ -475,6 +475,7 @@
 .tfb-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem 1rem; margin-bottom: 2rem; }
 .tfb-field { grid-column: 1 / -1; display: grid; gap: 0.4rem; }
 .tfb-field.is-half { grid-column: auto; }
+.tfb-field[hidden] { display: none; }
 .tfb-field-label {
   font: 400 0.75rem/1.2 var(--tfb-mono);
   letter-spacing: 0.12em;
@@ -630,3 +631,22 @@ button.tfb-choice.is-featured:focus-visible { outline-color: var(--tfb-sage-deep
 }
 .tfb-text-btn:hover { color: var(--tfb-ink); }
 .tfb-text-btn:focus-visible { outline: 2px solid var(--tfb-sage); outline-offset: 3px; }
+
+/* ---------- Dropdowns and field hints ---------- */
+.tfb-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.6rem;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%23555' stroke-width='1.25'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.9rem center;
+  background-size: 0.9rem;
+}
+.tfb-field-hint { margin: 0; font: italic 400 0.95rem/1.35 var(--tfb-serif-italic); color: var(--tfb-body); }
+
+/* ---------- Forward, next to Back ---------- */
+.tfb-topbar-start { display: flex; align-items: center; gap: 1.5rem; }
+.tfb-forward svg { transform: scaleX(-1); }
+.tfb-forward:hover svg { transform: scaleX(-1) translateX(-3px); }
+.tfb-forward[hidden] { display: none; }

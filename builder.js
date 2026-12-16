@@ -301,16 +301,35 @@
     // Local testing without a real couple's link stays out of your Sheet.
     if (!state.inquiryKey && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
     var est = E.estimate(cfg, state);
-    var body = JSON.stringify({
-      session: SESSION_ID, key: state.inquiryKey, event: name, props: props || {}, step: current, test: DEV,
+    outbox.push({
+      key: state.inquiryKey, event: name, props: props || {}, step: current, test: DEV,
       at: new Date().toISOString(), total: est.total, plusTravel: est.plusTravel,
       lines: est.lines.map(function (l) { return { label: l.label, amount: l.amount, quoted: !!l.quoted }; }),
-      choices: state,
-      source: VISIT_SOURCE.utm, from: VISIT_SOURCE.from,
+      choices: JSON.parse(JSON.stringify(state)), // a copy, since later clicks change state before this is sent
       // Readable words for your Sheet, so it never needs its own copy of these lists.
       eventLabel: state.eventType ? E.eventType(cfg, state).label : '', heardLabel: heardLabel(),
       summary: extra && extra.summary
     });
+    // Sends, bookings and reaching the package go right away; everything else rides along a few seconds later.
+    if (SEND_NOW[name] || outbox.length >= 15) sendOutbox();
+    else if (!outboxTimer) outboxTimer = setTimeout(sendOutbox, 4000);
+  }
+  // Events wait here and go in one request, so a burst of clicks is one visit to your Sheet, not dozens.
+  var outbox = [], outboxTimer = null;
+  var SEND_NOW = { package_viewed: 1, package_emailed: 1, package_sent: 1, package_updated: 1, ready_to_book: 1, call_booked: 1 };
+  function sendOutbox() {
+    clearTimeout(outboxTimer); outboxTimer = null;
+    if (!outbox.length) return;
+    var batch = outbox; outbox = [];
+    post(batch);
+  }
+  function post(batch) {
+    var body = JSON.stringify({ session: SESSION_ID, source: VISIT_SOURCE.utm, from: VISIT_SOURCE.from, events: batch });
+    // Browsers cap what can go out as a page closes (64 KB), so a big batch is split in two.
+    if (body.length > 56000 && batch.length > 1) {
+      var half = Math.ceil(batch.length / 2);
+      post(batch.slice(0, half)); post(batch.slice(half)); return;
+    }
     try {
       if (navigator.sendBeacon && navigator.sendBeacon(cfg.activityUrl, new Blob([body], { type: 'text/plain' }))) return;
       fetch(cfg.activityUrl, { method: 'POST', body: body, keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'text/plain' } });
@@ -333,6 +352,7 @@
     return { step: c.step, seconds: Math.min(3600, Math.round(ms / 1000)) };
   }
   document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') sendOutbox(); // phones often close a tab without pagehide
     if (!pageClock.step) return;
     if (document.visibilityState === 'hidden') { if (pageClock.since) { pageClock.ms += Date.now() - pageClock.since; pageClock.since = 0; } }
     else if (!pageClock.since) pageClock.since = Date.now();
@@ -342,6 +362,7 @@
     var t = stopClock();
     if (t) report('page_time', { seconds: t.seconds });
     report('left');
+    sendOutbox();
   });
 
   // ---------- Helpers ----------

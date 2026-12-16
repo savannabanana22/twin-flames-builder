@@ -129,6 +129,7 @@
       button: 'Start building',
       buttonHover: 'Let’s go',
       errName: 'Please add your name.',
+      errName2: 'Please add your partner’s name.',
       errEmail: 'Please add an email I can reach you at.'
     },
     summary: {
@@ -146,7 +147,12 @@
       switchToCall: 'Rather talk first? Book a meet and greet instead',
       readyNote: 'Wonderful. I’ll send your contract and invoice to {email}, so you can lock in your date.',
       remove: 'Remove {item}',
-      sentNote: 'Your package is on its way to {email}. It can take a few minutes to arrive. Don’t see it? Check your spam or promotions folder.',
+      removeAsk: 'Remove {item} from your package?',
+      removeYes: 'Yes, remove',
+      removeNo: 'Keep it',
+      removed: '{item} removed.',
+      undo: 'Undo',
+      sentNote: 'Your package is on its way to {email}. It arrives in about five minutes, with any changes you make before then. Don’t see it? Check your spam or promotions folder.',
       resentNote: 'Sent another copy to {email}.',
       bookedNote: 'You’re booked. Your package is on its way to {email}, and I have a copy too. I can’t wait to talk.',
       // Coming back from their email after booking: save changes without booking again.
@@ -590,7 +596,9 @@
           var bad = [];
           var name = (state.name1 || '').trim();
           var email = (state.email || '').trim();
+          var name2 = (state.name2 || '').trim();
           F.showError('name1', name ? null : D.errName); if (!name) bad.push('name1');
+          F.showError('name2', name2 ? null : D.errName2); if (!name2) bad.push('name2');
           var okEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
           F.showError('email', okEmail ? null : D.errEmail); if (!okEmail) bad.push('email');
           if (bad.length) F.inputs[bad[0]].focus();
@@ -608,7 +616,7 @@
           h('p', { class: 'tfb-lede', text: state.fromInquiry ? COPY.celebration.fromInquiry : D.lede }),
           h('div', { class: 'tfb-fields' }, [
             F.field('name1', D.name1, 'text', { half: true, attrs: { autocomplete: 'given-name' } }),
-            F.field('name2', D.name2, 'text', { half: true, optional: true, attrs: { autocomplete: 'off' } }),
+            F.field('name2', D.name2, 'text', { half: true, attrs: { autocomplete: 'off' } }),
             F.field('email', D.email, 'email', { attrs: { autocomplete: 'email', inputmode: 'email' } }),
             F.select('heardFrom', D.heard, D.choose, (cfg.heardFrom || []).map(function (o) { return { value: o.id, label: o.label }; }),
               { optional: true, onChange: function (v) { other.hidden = v !== 'other'; } }),
@@ -845,18 +853,54 @@
         var rows = est.lines.map(function (l, i) {
           var amount = l.quoted ? COPY.quoted : l.amount === 0 ? COPY.included : E.formatUSD(l.amount);
           var patch = removalFor(l.key);
-          return h('li', { class: 'tfb-line' + (patch ? ' tfb-line-removable' : '') }, [
+          var item = l.label.toLowerCase();
+          var parts = [
             h('span', { class: 'tfb-line-text' }, [
               h('span', { class: 'tfb-line-label', text: l.label }),
               l.detail ? h('span', { class: 'tfb-line-detail', text: l.detail }) : null
             ]),
             h('span', { class: 'tfb-line-amount', text: amount }),
-            patch ? h('button', { type: 'button', class: 'tfb-line-remove', 'aria-label': fill(S.remove, { item: l.label.toLowerCase() }),
-              title: fill(S.remove, { item: l.label.toLowerCase() }),
-              onclick: function () { setState(patch); track('summary_removed', { item: l.key }); refreshSummary(i); } }, [svgX()])
+            patch ? h('button', { type: 'button', class: 'tfb-line-remove', 'aria-label': fill(S.remove, { item: item }),
+              title: fill(S.remove, { item: item }), onclick: function () { askRemove(); } }, [svgX()])
               : h('span', { class: 'tfb-line-remove tfb-line-remove-spacer', 'aria-hidden': 'true' }) // keeps prices lined up
-          ]);
+          ];
+          var li = h('li', { class: 'tfb-line' + (patch ? ' tfb-line-removable' : '') }, parts);
+          // Asks first, in the line itself; then leaves an undo in its place for a few seconds.
+          function askRemove() {
+            var yes = h('button', { type: 'button', class: 'tfb-link-btn', text: S.removeYes, onclick: function () {
+              var prev = {};
+              Object.keys(patch).forEach(function (k) { prev[k] = state[k]; });
+              setState(patch);
+              track('summary_removed', { item: l.key });
+              startUndo(i, l.label, prev, l.key);
+              refreshSummary(i, true);
+            } });
+            var no = h('button', { type: 'button', class: 'tfb-text-btn', text: S.removeNo, onclick: function () {
+              li.className = 'tfb-line tfb-line-removable';
+              while (li.firstChild) li.removeChild(li.firstChild);
+              parts.forEach(function (p) { li.appendChild(p); });
+              parts[2].focus();
+            } });
+            li.className = 'tfb-line tfb-line-ask';
+            while (li.firstChild) li.removeChild(li.firstChild);
+            li.appendChild(h('span', { class: 'tfb-line-ask-text', role: 'alert', text: fill(S.removeAsk, { item: item }) }));
+            li.appendChild(h('span', { class: 'tfb-line-ask-btns' }, [no, yes]));
+            yes.focus({ preventScroll: true });
+          }
+          return li;
         });
+        if (undoLine) {
+          var u = undoLine;
+          var undoBtn = h('button', { type: 'button', class: 'tfb-link-btn', text: S.undo, onclick: function () {
+            clearUndo();
+            setState(u.prev);
+            track('summary_undo', { item: u.key });
+            refreshSummary(u.index + 1);
+          } });
+          rows.splice(Math.min(u.index, rows.length), 0, h('li', { class: 'tfb-line tfb-line-undo', 'data-undo': '1' }, [
+            h('span', { class: 'tfb-line-ask-text', role: 'status', text: fill(S.removed, { item: u.label }) }), undoBtn
+          ]));
+        }
 
         // Album notes and payment lines as plain text: shown here and sent in the package email.
         function noteTexts(e) {
@@ -1078,8 +1122,29 @@
   }
 
   // Redraw the summary in place after a change, keeping the calendar loaded and focus nearby.
+  // After a removal, an undo sits where the line was for UNDO_SECONDS, then fades away.
+  var UNDO_SECONDS = 10;
+  var undoLine = null;
+  function startUndo(index, label, prev, key) {
+    clearUndo();
+    undoLine = { index: index, label: label, prev: prev, key: key };
+    undoLine.timer = setTimeout(function () {
+      undoLine = null;
+      var el = stage.querySelector('.tfb-line-undo');
+      if (!el) return;
+      var hadFocus = el.contains(document.activeElement);
+      el.classList.add('is-fading');
+      setTimeout(function () {
+        var list = el.parentNode;
+        if (list) list.removeChild(el);
+        if (hadFocus && list) { var b = list.querySelector('.tfb-line-remove:not(.tfb-line-remove-spacer)'); if (b) b.focus({ preventScroll: true }); }
+      }, 300);
+    }, UNDO_SECONDS * 1000);
+  }
+  function clearUndo() { if (undoLine) clearTimeout(undoLine.timer); undoLine = null; }
+
   var refreshing = false;
-  function refreshSummary(lineIndex) {
+  function refreshSummary(lineIndex, toUndo) {
     var oldStep = stage.querySelector('.tfb-step[data-step="summary"]');
     if (!oldStep) return;
     refreshing = true;
@@ -1088,6 +1153,8 @@
     var oldCal = oldStep.querySelector('.tfb-cal-clip'), newCal = fresh.querySelector('.tfb-cal-clip');
     if (oldCal && newCal) newCal.parentNode.replaceChild(oldCal, newCal);
     oldStep.replaceChild(fresh, oldStep.firstElementChild);
+    var undoBtn = toUndo && fresh.querySelector('.tfb-line-undo button');
+    if (undoBtn) { undoBtn.focus({ preventScroll: true }); return; }
     var buttons = fresh.querySelectorAll('.tfb-line-remove:not(.tfb-line-remove-spacer)');
     var next = buttons[Math.min(lineIndex - 1, buttons.length - 1)] || buttons[0];
     if (next) next.focus({ preventScroll: true });
@@ -1408,6 +1475,7 @@
     var step = stepById(id);
     if (!step) return;
     clearTimeout(advanceTimer);
+    if (id !== 'summary') clearUndo();
     var prev = current;
     var spent = stopClock(); // the page they're leaving, reported under its own name
     if (spent) track('page_time', { seconds: spent.seconds });

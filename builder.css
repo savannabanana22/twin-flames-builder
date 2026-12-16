@@ -25,8 +25,8 @@
 
   position: relative;
   box-sizing: border-box;
-  min-height: min(52rem, 100svh);
-  padding: clamp(1.5rem, 5vw, 4.5rem) clamp(1rem, 4vw, 2rem) 9rem;
+  /* The same space above and below the card. Your footer follows, so the estimate bar never hides the card's end. */
+  padding: clamp(1.5rem, 5vw, 4.5rem) clamp(1rem, 4vw, 2rem);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -243,6 +243,14 @@
 }
 .tfb-option input:checked + .tfb-option-box .tfb-badge { background: var(--tfb-paper); }
 .tfb-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; }
+/* Phones: badges sit above the title, and the stepper and price sit under the text, so the text keeps the full width */
+@media (max-width: 767px) {
+  .tfb-option-box:has(.tfb-badges), .tfb-qty .tfb-option-box { flex-wrap: wrap; }
+  .tfb-badges { order: -1; flex: 1 0 100%; flex-direction: row; flex-wrap: wrap; align-items: flex-start; margin-bottom: -0.35rem; }
+  .tfb-option-box:has(.tfb-badges) .tfb-option-text { flex: 1 1 0; min-width: 0; }
+  .tfb-qty .tfb-option-text { flex: 1 0 100%; }
+  .tfb-qty .tfb-stepper { margin-left: auto; }
+}
 
 /* Quantity stepper for additional team members */
 .tfb-stepper { display: flex; align-items: center; gap: 0.5rem; flex: none; }
@@ -441,7 +449,7 @@
 
 /* ---------- Mobile ---------- */
 @media (max-width: 767px) {
-  .tfb { padding-bottom: 8rem; align-items: flex-start; }
+  .tfb { align-items: flex-start; }
   .tfb-card { border: 0; padding-left: 1.25rem; padding-right: 1.25rem; }
   .tfb-actions .tfb-btn, .tfb-welcome-foot .tfb-btn { width: 100%; }
 }
@@ -522,6 +530,14 @@
 .tfb-line-remove svg { width: 0.95rem; height: 0.95rem; }
 .tfb-line-remove:hover { color: var(--tfb-ink); background: var(--tfb-mist); }
 .tfb-line-remove:focus-visible { outline: 2px solid var(--tfb-sage); outline-offset: 1px; }
+/* "Remove this?" asked in the line, then "removed, undo" in its place */
+.tfb-line-ask, .tfb-line-undo { align-items: center; flex-wrap: wrap; gap: 0.6rem 1rem; background: var(--tfb-sage-wash); padding-left: 0.85rem; padding-right: 0.85rem; }
+.tfb-line-ask-text { font: italic 400 1.05rem/1.35 var(--tfb-serif-italic); color: var(--tfb-ink); }
+.tfb-line-ask-btns { display: flex; align-items: center; gap: 1rem; margin-left: auto; }
+.tfb-line-ask .tfb-text-btn { padding: 0.25rem 0; }
+.tfb-line-undo .tfb-link-btn { margin-left: auto; }
+.tfb-line-undo { transition: opacity 300ms ease; }
+.tfb-line-undo.is-fading { opacity: 0; }
 /* Bulleted facts in the payments and albums boxes */
 .tfb-bullets { margin: 0; padding: 0 0 0 1.2rem; display: grid; gap: 0.5rem; }
 .tfb-bullets li { padding-left: 0.25rem; }
@@ -541,8 +557,8 @@
 .tfb-cal .tfb-lede { margin-bottom: 1rem; }
 .tfb-cal-clip { height: 600px; overflow: hidden; transition: height 300ms var(--tfb-ease); }
 .tfb-cal-frame { display: block; width: 100%; height: 640px; transition: height 300ms var(--tfb-ease); border: 0; border-radius: var(--tfb-radius); background: var(--tfb-paper); }
-.tfb-exit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.25rem; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--tfb-line); }
-.tfb-exit p { margin: 0; flex: 1 1 16rem; font: italic 400 1.05rem/1.4 var(--tfb-serif-italic); color: var(--tfb-body); }
+.tfb-exit { display: flex; flex-direction: column; align-items: center; gap: 0.9rem; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--tfb-line); text-align: center; }
+.tfb-exit p { margin: 0; max-width: 30rem; font: italic 400 1.05rem/1.4 var(--tfb-serif-italic); color: var(--tfb-body); }
 
 /* Send button and confirmation on the summary */
 .tfb-send { margin: 1rem 0 0; display: grid; gap: 0.75rem; justify-items: center; text-align: center; }
@@ -621,6 +637,7 @@ button.tfb-choice.is-featured:focus-visible { outline-color: var(--tfb-sage-deep
 @media (max-width: 479px) {
   .tfb-num-head { grid-template-columns: 2.4rem 1fr; column-gap: 0.75rem; }
   .tfb-num-head .tfb-step-num-lg { width: 2.4rem; height: 2.4rem; font-size: 1.3rem; }
+  .tfb-num-head .tfb-next-label { margin-bottom: 0.55rem; }
 }
 .tfb-next-label { margin: 0 0 0.3rem; font: 400 0.9rem/1 var(--tfb-mono); letter-spacing: 0.18em; text-transform: uppercase; color: var(--tfb-sage); }
 .tfb-cal .tfb-cal-title { margin: 0; font-size: clamp(2rem, 6vw, 2.75rem); }

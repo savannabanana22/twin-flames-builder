@@ -272,9 +272,12 @@
     return m;
   }
 
-  // Monthly plan: first payment today, last one month before the wedding.
+  // Monthly plan: the first payment today, then one on the wedding's day of the month, starting next
+  // month, the last one month before the wedding. Today Dec 17, wedding Oct 3: today, then Jan 3 to Sep 3,
+  // 10 payments. That is the number of calendar months from this month to the wedding month.
   function paymentPlan(total, today, wedding) {
-    var count = Math.max(1, wholeMonthsBetween(today, wedding) - 1);
+    var months = (wedding.getFullYear() - today.getFullYear()) * 12 + (wedding.getMonth() - today.getMonth());
+    var count = Math.max(1, months);
     return { payments: count, perPayment: Math.ceil(total / count) };
   }
 

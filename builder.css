@@ -508,6 +508,22 @@
 .tfb-field-error { margin: 0; font: italic 400 0.95rem/1.3 var(--tfb-serif-italic); color: #8c3a2b; }
 @media (max-width: 559px) { .tfb-field.is-half { grid-column: 1 / -1; } }
 
+/* Their date against your calendar: green with a check when open, rust with an X when booked. */
+.tfb-date-status {
+  display: flex; align-items: flex-start; gap: 0.6rem;
+  margin: 0.15rem 0 0; padding: 0.7rem 0.9rem;
+  border-radius: var(--tfb-radius);
+  font: 400 1.05rem/1.35 var(--tfb-text);
+  animation: tfb-date-in 300ms var(--tfb-ease);
+}
+.tfb-date-status[hidden] { display: none; }
+.tfb-date-status svg { flex: none; margin-top: 0.05rem; }
+.tfb-date-status.is-open { background: #e6efe2; color: #2f5a32; }
+.tfb-date-status.is-taken { background: #f6e9e4; color: #8c3a2b; }
+.tfb-date-status.is-checking { padding-left: 0; padding-right: 0; color: var(--tfb-body); font: italic 400 1rem/1.35 var(--tfb-serif-italic); animation: none; }
+@keyframes tfb-date-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tfb-date-status { animation: none; } }
+
 /* ---------- Summary ---------- */
 .tfb-summary-intro { margin-bottom: 0.5rem; }
 .tfb-summary .tfb-note { margin: 0 0 2rem; }

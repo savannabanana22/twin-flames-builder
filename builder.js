@@ -113,7 +113,10 @@
       errType: 'Please choose what you’re planning.',
       errDate: 'Please choose your {noun} date.',
       errPast: 'That date has already passed. Please check it.',
-      errLocation: 'Please add where it is, even just the city.'
+      errLocation: 'Please add where it is, even just the city.',
+      dateChecking: 'Checking our calendar…',
+      dateOpen: 'Congrats, your date is available!',
+      dateTaken: 'We’re so sorry, we’re unavailable on your date. If your date is flexible, we would love to work with you.'
     },
     details: {
       eyebrow: 'About you',
@@ -596,7 +599,7 @@
           h('div', { class: 'tfb-fields' }, [
             F.select('eventType', D.type, D.choose, (cfg.eventTypes || []).map(function (t) { return { value: t.id, label: t.label }; }),
               { onChange: function (v) { setEventType(v); dateLabel.update(); } }),
-            F.field('weddingDate', dateLabel.node, 'date', { attrs: { min: isoDate(new Date()) } }),
+            dateField(F, dateLabel),
             F.field('location', D.location, 'text', { hint: D.locationHint, attrs: { autocomplete: 'off' } })
           ]),
           h('div', { class: 'tfb-actions' }, [submit])
@@ -1203,6 +1206,53 @@
     var d = parseDate(s.weddingDate);
     return !!(s.eventType && d && d >= startOfToday() && String(s.location || '').trim());
   }
+  // Their date, checked against your availability calendar by your Google script as they pick it.
+  // Only open or booked comes back, never what is on your calendar. No answer: no message.
+  var dateStatus = null, dateTimer = null;
+  var ICON_OPEN = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M5.8 10.4l2.7 2.7 5.7-6" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ICON_TAKEN = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M6.8 6.8l6.4 6.4M13.2 6.8l-6.4 6.4" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/></svg>';
+  function dateField(F, dateLabel) {
+    var field = F.field('weddingDate', dateLabel.node, 'date', { attrs: { min: isoDate(new Date()) } });
+    dateStatus = h('p', { class: 'tfb-date-status', role: 'status', hidden: true });
+    field.insertBefore(dateStatus, field.querySelector('.tfb-field-error'));
+    F.inputs.weddingDate.addEventListener('input', function () {
+      clearTimeout(dateTimer);
+      paintDate(null);
+      dateTimer = setTimeout(checkDate, 450);
+    });
+    checkDate();
+    return field;
+  }
+  function paintDate(c) {
+    var el = dateStatus;
+    if (!el) return;
+    if (!c) { el.hidden = true; el.textContent = ''; return; }
+    var D = COPY.celebration;
+    el.className = 'tfb-date-status ' + (c === 'checking' ? 'is-checking' : c.open ? 'is-open' : 'is-taken');
+    el.innerHTML = c === 'checking' ? '' : (c.open ? ICON_OPEN : ICON_TAKEN);
+    el.appendChild(h('span', { text: c === 'checking' ? D.dateChecking : c.open ? D.dateOpen : D.dateTaken }));
+    el.hidden = false;
+  }
+  function checkDate() {
+    var iso = String(state.weddingDate || ''), d = parseDate(iso), P = cfg.prefill || {};
+    if (!d || d < startOfToday() || !P.url) { paintDate(null); return; }
+    if (state.dateCheck && state.dateCheck.for === iso) { paintDate(state.dateCheck); return; }
+    var slow = setTimeout(function () { if (state.weddingDate === iso) paintDate('checking'); }, 300);
+    fetch(P.url, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain' },
+                   body: JSON.stringify({ type: 'date', date: iso }) })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (a) {
+        clearTimeout(slow);
+        if (state.weddingDate !== iso) return;
+        if (!a || !a.checked) { paintDate(null); return; }
+        var c = { for: iso, open: !!a.open };
+        setState({ dateCheck: c });
+        track('date_checked', { open: c.open });
+        paintDate(c);
+      })
+      .catch(function () { clearTimeout(slow); if (state.weddingDate === iso) paintDate(null); });
+  }
+
   function capital(t) { t = String(t || ''); return t.charAt(0).toUpperCase() + t.slice(1); }
 
   // Switching between a wedding and a session changes the whole price list, so their wedding

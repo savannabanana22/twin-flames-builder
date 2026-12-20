@@ -158,14 +158,12 @@
       title: 'Here’s your package',
       send: 'Still nothing? Email me another copy',
       sendFirst: 'Email me my package',
-      chooseTitle: 'Choose your next step',
       orEyebrow: 'Or',
       bookTitle: 'Book now',
       bookDesc: 'Skip the call and lock in your date. Your contract and invoice come straight to you.',
-      callDesc: 'A relaxed video call to talk through your package and your day.',
-      callPicked: 'Pick a time below. As soon as you book, your package is emailed to you and to me.',
-      bothOptions: 'See both options',
-      switchToCall: 'Rather talk first? Book a meet and greet instead',
+      bookButton: 'Book my date',
+      bookButtonHover: 'Let’s do this',
+      callDesc: 'A relaxed video call to talk through your package and your day. Pick a time below, and your package is emailed to you and to me as soon as you book.',
       readyNote: 'Wonderful. I’ll send your contract and invoice to {email}, so you can lock in your date.',
       remove: 'Remove {item}',
       removeAsk: 'Remove {item} from your package?',
@@ -173,7 +171,7 @@
       removeNo: 'Keep it',
       removed: '{item} removed.',
       undo: 'Undo',
-      sentNote: 'Your package is on its way to {email}. It arrives in about five minutes, with any changes you make before then. Don’t see it? Check your spam or promotions folder.',
+      sentNote: 'A copy of your package is on its way to {email}. You can expect it within about 5 minutes, with any changes you make before then. Don’t see it? Check your spam or promotions folder.',
       resentNote: 'Sent another copy to {email}.',
       bookedNote: 'You’re booked. Your package is on its way to {email}, and I have a copy too. I can’t wait to talk.',
       // Coming back from their email after booking: save changes without booking again.
@@ -1002,11 +1000,10 @@
         // Their package is emailed to them (and you) as soon as they see it, and again whenever it changes.
         // The Google script sends the emails. Booking the call or Book now also sends one, with its own message.
         var resent = false;
-        function statusText() {
-          return fill(resent ? S.resentNote : state.callBooked ? S.bookedNote : state.readyToBook ? S.readyNote : S.sentNote, { email: email });
-        }
+        function statusText() { return fill(resent ? S.resentNote : S.sentNote, { email: email }); }
         var willSend = canEmail && sig !== state.emailedSig;
-        // Shown once something was (or is about to be) sent on this visit, not for an unchanged package reopened later.
+        // Under the package intro: shown once something was (or is about to be) sent on this visit,
+        // not for an unchanged package reopened later.
         var status = h('p', { class: 'tfb-sent', 'aria-live': 'polite', text: statusText(),
           hidden: !(willSend || (canEmail && sentThisVisit === sig) || state.callBooked || state.readyToBook) });
         clearTimeout(autoTimer);
@@ -1022,96 +1019,70 @@
           };
           autoTimer = setTimeout(flushAutoEmail, 2500);
         }
+        var sendLink = canEmail ? h('button', { type: 'button', class: 'tfb-text-btn tfb-send-again', text: status.hidden ? S.sendFirst : S.send,
+          onclick: function () { sendNow('send'); } }) : null;
+
+        // Step 2 (meet and greet) and step 3 (book now) each say so once done, right where they acted.
+        var callNote = h('p', { class: 'tfb-sent tfb-done-note', role: 'status', text: fill(S.bookedNote, { email: email }), hidden: !state.callBooked });
+        var readyNote = h('p', { class: 'tfb-sent tfb-done-note', role: 'status', text: fill(S.readyNote, { email: email }), hidden: !state.readyToBook });
+        var bookBtn = button(S.bookButton, S.bookButtonHover, { type: 'button', class: 'tfb-btn tfb-book-btn', hidden: state.readyToBook,
+          onclick: function () {
+            track('next_step_chosen', { choice: 'book' });
+            sendNow('ready');
+            if (cfg.bookNowUrl) window.location.href = cfg.bookNowUrl;
+          } });
+
         // how: 'booked' (Calendly), 'ready' (book without a call) or 'send' (another copy, on request).
         function sendNow(how) {
           if (autoEmail && how !== 'send') { clearTimeout(autoTimer); autoEmail = null; } // the booking email covers it
-          setState(how === 'booked' ? { callBooked: true, packageSent: true, emailedSig: sig }
+          setState(how === 'booked' ? { callBooked: true, readyToBook: false, packageSent: true, emailedSig: sig }
                  : how === 'ready' ? { readyToBook: true, packageSent: true, emailedSig: sig } : { packageSent: true });
           if (how === 'send' && autoEmail) { // it hadn't gone out yet: send it now rather than twice
             flushAutoEmail(); resent = true; status.textContent = statusText(); status.hidden = false; return;
           }
           track(how === 'booked' ? 'call_booked' : how === 'ready' ? 'ready_to_book' : 'package_sent', { total: est.total },
                 { summary: emailSummary() });
-          resent = how === 'send';
-          status.textContent = statusText();
-          status.hidden = false;
-          if (how !== 'send') { if (sendLink.parentNode) sendLink.parentNode.removeChild(sendLink); if (backLink.parentNode) backLink.parentNode.removeChild(backLink); }
+          if (how === 'send') { resent = true; status.textContent = statusText(); status.hidden = false; return; }
+          if (how === 'booked') { callNote.hidden = false; readyNote.hidden = true; bookBtn.hidden = false; if (bookSection) bookSection.hidden = true; }
+          if (how === 'ready') { readyNote.hidden = false; bookBtn.hidden = true; readyNote.setAttribute('tabindex', '-1'); readyNote.focus({ preventScroll: true }); }
+          if (sendLink && sendLink.parentNode) sendLink.parentNode.removeChild(sendLink);
         }
         onCalendlyBooked = function () { sendNow('booked'); };
-        var sendLink = canEmail ? h('button', { type: 'button', class: 'tfb-text-btn', text: status.hidden ? S.sendFirst : S.send,
-          onclick: function () { sendNow('send'); } }) : null;
-        var backLink = h('button', { type: 'button', class: 'tfb-text-btn', text: S.bothOptions, onclick: function () { choose(null); } });
-        // After "Book now", they can still change their mind and book the call.
-        var callLink = h('button', { type: 'button', class: 'tfb-text-btn', text: S.switchToCall, onclick: function () {
-          setState({ readyToBook: false });
-          track('switched_to_call', {});
-          choose('call');
-        } });
 
         // Already booked (from their link): no need to choose a next step again. Changes are emailed automatically.
-        function updateBody() {
+        function updateSection() {
           var call = state.bookedBefore === 'call';
-          return [h('div', { class: 'tfb-info-box tfb-update' }, [
-            h('h3', { class: 'tfb-section-title', id: 'tfb-cal-title', text: call ? S.updateCallTitle : S.updateBookTitle }),
-            h('p', { text: call ? S.updateCallText : S.updateBookText }),
-            call ? h('p', { class: 'tfb-fine', text: S.updateCallTime }) : null
-          ]), h('div', { class: 'tfb-send' }, [status, sendLink, call ? null : callLink])];
-        }
-
-        // Two side by side choices: the meet and greet (step 2) or booking now (step 3).
-        // Picking one hides the other; the calendar only loads once they choose the call.
-        function choiceCard(kind) {
-          var call = kind === 'call';
-          var picked = state.nextChoice === kind;
-          // Book now is the path we guide couples toward, so it gets the filled sage card.
-          return h(picked ? 'div' : 'button', Object.assign({ class: 'tfb-choice' + (call ? '' : ' is-featured') + (picked ? ' is-picked' : '') },
-            picked ? {} : { type: 'button', onclick: function () { choose(kind); } }), [
-            h('span', { class: 'tfb-choice-head' }, [
-              h('span', { class: 'tfb-step-num tfb-step-num-lg', 'aria-hidden': 'true', text: call ? '2' : '3' }),
-              h('span', { class: 'tfb-next-label', text: call || picked ? S.nextEyebrow : S.orEyebrow })
-            ]),
-            h('span', { class: 'tfb-choice-text' }, [
-              h('span', { class: 'tfb-choice-title', text: call ? S.calTitle : S.bookTitle }),
-              h('span', { class: 'tfb-choice-desc', text: call ? S.callDesc : S.bookDesc })
+          return h('section', { class: 'tfb-cal', id: 'tfb-next-step', 'aria-labelledby': 'tfb-cal-title' }, [
+            h('div', { class: 'tfb-info-box tfb-update' }, [
+              h('h3', { class: 'tfb-section-title', id: 'tfb-cal-title', text: call ? S.updateCallTitle : S.updateBookTitle }),
+              h('p', { text: call ? S.updateCallText : S.updateBookText }),
+              call ? h('p', { class: 'tfb-fine', text: S.updateCallTime }) : null
             ])
           ]);
         }
-        function nextBody() {
-          if (state.bookedBefore && !state.nextChoice && !state.callBooked) return updateBody();
-          var c = state.nextChoice;
-          var parts = [h('h3', { class: 'tfb-sr', id: 'tfb-cal-title', text: S.chooseTitle })];
-          parts.push(h('div', { class: 'tfb-choices' + (c ? ' is-single' : '') },
-            c ? [choiceCard(c)] : [choiceCard('call'), choiceCard('book')]));
-          if (c === 'call') {
-            parts.push(h('p', { class: 'tfb-lede tfb-choice-after', text: S.callPicked }));
-            parts.push(calendlyFrame(names, state.email));
-          }
-          var links = state.callBooked ? [status]
-            : state.readyToBook ? [status, callLink]
-            : [status, sendLink, c ? backLink : null];
-          parts.push(h('div', { class: 'tfb-send' }, links));
-          return parts;
-        }
-        function choose(kind) {
-          setState({ nextChoice: kind });
-          if (kind) track('next_step_chosen', { choice: kind });
-          if (kind === 'book') {
-            sendNow('ready');
-            if (cfg.bookNowUrl) { window.location.href = cfg.bookNowUrl; return; }
-          }
-          while (cal.firstChild) cal.removeChild(cal.firstChild);
-          nextBody().forEach(function (n) { if (n) cal.appendChild(n); });
-          var target = cal.querySelector('.tfb-choice');
-          if (target) { target.setAttribute('tabindex', '-1'); target.focus({ preventScroll: true }); }
-          cal.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
-        }
-        var cal = h('section', { class: 'tfb-cal', id: 'tfb-next-step', 'aria-labelledby': 'tfb-cal-title' }, nextBody());
+        var showUpdate = state.bookedBefore && !state.callBooked;
+        // Step 2: the meet and greet, with the calendar open right away.
+        var callSection = showUpdate ? updateSection() : h('section', { class: 'tfb-cal', id: 'tfb-next-step', 'aria-labelledby': 'tfb-cal-title' }, [
+          numberedHead('2', S.nextEyebrow, h('h2', { class: 'tfb-title', id: 'tfb-cal-title', text: S.calTitle }),
+            h('p', { class: 'tfb-lede', text: S.callDesc })),
+          calendlyFrame(names, state.email),
+          callNote
+        ]);
+        // Step 3: book now, further down for couples ready to skip the call.
+        var bookSection = showUpdate ? null : h('section', { class: 'tfb-cal tfb-book', 'aria-labelledby': 'tfb-book-title', hidden: state.callBooked }, [
+          numberedHead('3', S.orEyebrow, h('h2', { class: 'tfb-title', id: 'tfb-book-title', text: S.bookTitle }),
+            h('div', null, [h('p', { class: 'tfb-lede', text: S.bookDesc }), bookBtn, readyNote]))
+        ]);
 
         if (!refreshing) track('package_viewed', { total: est.total, coverage: state.coverage, hours: (E.packageFor(cfg, state) || {}).hours, eventType: state.eventType || 'wedding' });
 
         return h('div', { class: 'tfb-summary' }, [
           numberedHead('1', S.doneEyebrow, h('h2', { class: 'tfb-title', tabindex: '-1', text: S.title }),
-            intro ? h('p', { class: 'tfb-lede tfb-summary-intro', text: intro + '.' }) : null),
+            h('div', null, [
+              intro ? h('p', { class: 'tfb-lede tfb-summary-intro', text: intro + '.' }) : null,
+              status,
+              sendLink
+            ])),
           h('ul', { class: 'tfb-lines' }, rows),
           h('div', { class: 'tfb-total' }, [
             h('span', { class: 'tfb-total-label', text: S.total }),
@@ -1122,11 +1093,12 @@
           ]),
           h('p', { class: 'tfb-fine', text: S.estimateNote }),
           h('div', { class: 'tfb-info' }, [
-            h('div', { class: 'tfb-info-box' }, [h('h3', { class: 'tfb-section-title', text: S.payTitle }), bullets(pay)]),
-            notes.length ? h('div', { class: 'tfb-info-box' }, [h('h3', { class: 'tfb-section-title', text: cfg.albums.title }),
+            h('div', { class: 'tfb-info-box' }, [h('h3', { class: 'tfb-info-title', text: S.payTitle }), bullets(pay)]),
+            notes.length ? h('div', { class: 'tfb-info-box' }, [h('h3', { class: 'tfb-info-title', text: cfg.albums.title }),
               bullets(notes.map(function (n) { return h('p', { text: n }); }))]) : null
           ]),
-          cal,
+          callSection,
+          bookSection,
           h('div', { class: 'tfb-exit' }, [
             h('p', { text: S.exit }),
             h('button', { type: 'button', class: 'tfb-link-btn', text: S.adjust, onclick: function () { show('coverage', -1); } })

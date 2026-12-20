@@ -636,9 +636,14 @@ button.tfb-choice.is-featured:focus-visible { outline-color: var(--tfb-sage-deep
 @media (prefers-reduced-motion: reduce) { .tfb-choice { transition: none; } }
 
 /* Payments and albums */
-.tfb-info { display: grid; gap: 1rem; margin-bottom: 3rem; }
-.tfb-info-box { padding: 1.4rem 1.5rem; border-radius: var(--tfb-radius); background: var(--tfb-mist); }
+.tfb-info { display: grid; gap: 0.75rem; margin-bottom: 2.5rem; }
+@media (min-width: 640px) { .tfb-info { grid-template-columns: 1fr 1fr; } }
+.tfb-info-box { padding: 0.9rem 1.1rem; border-radius: var(--tfb-radius); background: var(--tfb-mist); }
 .tfb-info-box p { margin: 0 0 0.5rem; font-size: 1.05rem; line-height: 1.5; color: var(--tfb-soft-ink); }
+/* Payments and albums: compact fine print side by side */
+.tfb-info-title { margin: 0 0 0.5rem; font: 400 0.8rem/1.2 var(--tfb-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--tfb-sage); }
+.tfb-info .tfb-bullets { gap: 0.3rem; padding-left: 1rem; }
+.tfb-info .tfb-bullets p { font-size: 0.92rem; line-height: 1.4; color: var(--tfb-body); }
 .tfb-info-box p:last-child { margin-bottom: 0; }
 .tfb-section-title { margin: 0 0 0.75rem; font: 400 clamp(1.5rem, 4vw, 1.85rem)/1.1 var(--tfb-display); color: var(--tfb-ink); }
 
@@ -657,6 +662,13 @@ button.tfb-choice.is-featured:focus-visible { outline-color: var(--tfb-sage-deep
 }
 .tfb-next-label { margin: 0 0 0.3rem; font: 400 0.9rem/1 var(--tfb-mono); letter-spacing: 0.18em; text-transform: uppercase; color: var(--tfb-sage); }
 .tfb-cal .tfb-cal-title { margin: 0; font-size: clamp(2rem, 6vw, 2.75rem); }
+/* Under the package intro: the email note, left aligned with the intro */
+.tfb-summary-intro + .tfb-sent, .tfb-num-head-below .tfb-sent { margin: 0.5rem 0 0; text-align: left; font-size: 1.05rem; }
+.tfb-send-again { margin-top: 0.4rem; padding: 0.25rem 0; }
+.tfb-done-note { margin: 1rem auto 0; }
+.tfb-book { margin-top: 2.5rem; }
+.tfb-book .tfb-lede { margin: 0 0 1.25rem; }
+.tfb-book-btn[hidden], .tfb-done-note[hidden], .tfb-book[hidden] { display: none; }
 .tfb-text-btn {
   padding: 0.25rem 0; border: 0; background: none; cursor: pointer;
   font: italic 400 1.05rem/1.4 var(--tfb-serif-italic); color: var(--tfb-body);

@@ -683,3 +683,6 @@ button.tfb-choice.is-featured:focus-visible { outline-color: var(--tfb-sage-deep
 .tfb-forward svg { transform: scaleX(-1); }
 .tfb-forward:hover svg { transform: scaleX(-1) translateX(-3px); }
 .tfb-forward[hidden] { display: none; }
+
+/* Welcome page: start a new package when this browser has someone else's saved one */
+.tfb-welcome-foot .tfb-start-fresh { display: block; margin-top: 0.75rem; padding: 0.25rem 0; }

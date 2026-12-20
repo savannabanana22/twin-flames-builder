@@ -11,6 +11,22 @@
   if (!cfg || !E) return;
 
   var STORE_KEY = 'tfb_state_v9';
+  // Their package is kept in this browser (localStorage) for KEEP_DAYS, so closing the tab, coming back
+  // from Instagram or opening the site days later picks up right where they left off, with the same key,
+  // instead of starting over and creating a second inquiry. Older visits saved per tab (sessionStorage)
+  // are carried over the first time they load.
+  var KEEP_DAYS = 90;
+  function forget() {
+    try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+    try { sessionStorage.removeItem(STORE_KEY); } catch (e) {}
+  }
+  function readSaved() {
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (e) {}
+    if (saved && saved.savedAt && Date.now() - saved.savedAt > KEEP_DAYS * 864e5) { forget(); saved = null; }
+    if (!saved) { try { saved = JSON.parse(sessionStorage.getItem(STORE_KEY) || 'null'); } catch (e) {} }
+    return saved;
+  }
 
   // Testing: add ?reset=1 to the address to start over, or ?reset=next to clear only the final step choices.
   var RESET = (function () {
@@ -20,7 +36,7 @@
       v = u.searchParams.get('reset');
       if (v) { u.searchParams.delete('reset'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
     } catch (e) {}
-    if (v && v !== 'next') { try { sessionStorage.removeItem(STORE_KEY); } catch (e) {} }
+    if (v && v !== 'next') forget();
     return v;
   })();
   // Your own browser: the "Reset builder" bookmark (tools/reset-bookmark.html) clears the builder and sets
@@ -52,6 +68,7 @@
         ['Get your package', 'As soon as you book, your package lands in your inbox, and mine.']
       ],
       hello: 'Hi {names}. ',
+      startFresh: 'Not your package? Start a new one',
       fromInquiry: 'Your details from your inquiry are already here, so you can jump right in.'
     },
     coverage: {
@@ -239,17 +256,27 @@
   var current = null; // current step id
 
   function load() {
-    try {
-      var saved = JSON.parse(sessionStorage.getItem(STORE_KEY) || 'null');
-      if (saved && saved.state) return Object.assign({}, defaults, saved.state);
-    } catch (e) {}
+    var saved = readSaved();
+    // A date check from an earlier visit may be out of date by now, so it's checked again.
+    if (saved && saved.state) return Object.assign({}, defaults, saved.state, { dateCheck: null });
     return Object.assign({}, defaults);
   }
   function save() {
-    try { sessionStorage.setItem(STORE_KEY, JSON.stringify({ state: state, step: current })); } catch (e) {}
+    var data = JSON.stringify({ state: state, step: current, savedAt: Date.now() });
+    try { localStorage.setItem(STORE_KEY, data); return; } catch (e) {}
+    try { sessionStorage.setItem(STORE_KEY, data); } catch (e) {} // private browsing that blocks localStorage
   }
   function savedStep() {
-    try { return (JSON.parse(sessionStorage.getItem(STORE_KEY) || 'null') || {}).step; } catch (e) { return null; }
+    return (readSaved() || {}).step || null;
+  }
+  // Someone else on the same computer: clears the saved package and begins again on the welcome page.
+  function startFresh() {
+    clearTimeout(autoTimer); autoEmail = null; sentThisVisit = null;
+    forget();
+    state = Object.assign({}, defaults);
+    restoredPackage = false;
+    save();
+    show('welcome', -1);
   }
 
   // ---------- Analytics ----------
@@ -558,7 +585,10 @@
           stepList(1),
           h('div', { class: 'tfb-welcome-foot' }, [
             button(COPY.welcome.button, COPY.welcome.buttonHover, { type: 'button', onclick: function () { complete('welcome'); } }),
-            h('p', { class: 'tfb-note', text: state.fromInquiry && aboutComplete(state) ? COPY.welcome.fromInquiry : COPY.welcome.note })
+            h('p', { class: 'tfb-note', text: state.fromInquiry && aboutComplete(state) ? COPY.welcome.fromInquiry : COPY.welcome.note }),
+            // Only when this browser has a saved package that isn't from their personal link.
+            (state.furthest > 0 && !state.fromInquiry) ? h('button', { type: 'button', class: 'tfb-text-btn tfb-start-fresh',
+              text: COPY.welcome.startFresh, onclick: startFresh }) : null
           ])
         ]);
       }
@@ -1428,6 +1458,8 @@
     var key;
     try { key = new URLSearchParams(location.search).get(P.param || 'k'); } catch (e) { key = null; }
     if (!key) return done();
+    // This browser has a package saved from someone else's personal link: start clean, so the two couples never mix.
+    if (state.inquiryKey && state.inquiryKey !== key) { forget(); state = Object.assign({}, defaults); restoredPackage = false; }
     if (key !== 'demo' && key !== 'demobooked') setState({ inquiryKey: key });
     // Keep the key out of the address bar, history and analytics once it's read.
     try {

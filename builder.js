@@ -150,7 +150,8 @@
       buttonHover: 'Let’s go',
       errName: 'Please add your name.',
       errName2: 'Please add your partner’s name.',
-      errEmail: 'Please add an email I can reach you at.'
+      errEmail: 'Please add an email I can reach you at.',
+      errHeard: 'Please let us know how you heard about us.'
     },
     summary: {
       eyebrow: 'Your package',
@@ -655,6 +656,7 @@
           F.showError('name2', name2 ? null : D.errName2); if (!name2) bad.push('name2');
           var okEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
           F.showError('email', okEmail ? null : D.errEmail); if (!okEmail) bad.push('email');
+          F.showError('heardFrom', state.heardFrom ? null : D.errHeard); if (!state.heardFrom) bad.push('heardFrom');
           if (bad.length) F.inputs[bad[0]].focus();
           return !bad.length;
         }
@@ -673,7 +675,7 @@
             F.field('name2', D.name2, 'text', { half: true, attrs: { autocomplete: 'off' } }),
             F.field('email', D.email, 'email', { attrs: { autocomplete: 'email', inputmode: 'email' } }),
             F.select('heardFrom', D.heard, D.choose, (cfg.heardFrom || []).map(function (o) { return { value: o.id, label: o.label }; }),
-              { optional: true, onChange: function (v) { other.hidden = v !== 'other'; } }),
+              { onChange: function (v) { other.hidden = v !== 'other'; } }),
             other
           ]),
           h('div', { class: 'tfb-actions' }, [submit])

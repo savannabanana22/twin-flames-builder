@@ -55,7 +55,7 @@
 
   var COPY = {
     welcome: {
-      eyebrow: 'Twin Flames Photo + Film',
+      eyebrow: 'Twin Flames Photo & Film',
       title: 'Shape your <em>coverage</em>',
       lede: 'Choose what matters most to you and watch your estimate take shape as you go.',
       button: 'Build your package',

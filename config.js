@@ -242,10 +242,6 @@ window.TF_BUILDER_CONFIG = {
 
   calendlyUrl: 'https://calendly.com/twinflames/meet-and-greet',
 
-  // Where "Book now" sends a couple who wants to skip the call. Not set up yet: until then they see a
-  // confirmation that their contract and invoice are on the way.
-  bookNowUrl: null,
-
   // Where the builder reports each couple's activity and latest choices, so the final version is always on file.
   activityUrl: 'https://script.google.com/macros/s/AKfycbwqZuqGglITzIol5s5iHEVwKxRIIW0UXG4Z1v_ss057D6rldonWdXEkyByJBKRhNJDz/exec'
 };

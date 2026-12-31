@@ -666,9 +666,7 @@ button.tfb-choice.is-featured:focus-visible { outline-color: var(--tfb-sage-deep
 .tfb-summary-intro + .tfb-sent, .tfb-num-head-below .tfb-sent { margin: 0.5rem 0 0; text-align: left; font-size: 1.05rem; }
 .tfb-send-again { margin-top: 0.4rem; padding: 0.25rem 0; }
 .tfb-done-note { margin: 1rem auto 0; }
-.tfb-book { margin-top: 2.5rem; }
-.tfb-book .tfb-lede { margin: 0 0 1.25rem; }
-.tfb-book-btn[hidden], .tfb-done-note[hidden], .tfb-book[hidden] { display: none; }
+.tfb-done-note[hidden] { display: none; }
 .tfb-text-btn {
   padding: 0.25rem 0; border: 0; background: none; cursor: pointer;
   font: italic 400 1.05rem/1.4 var(--tfb-serif-italic); color: var(--tfb-body);
@@ -698,3 +696,16 @@ button.tfb-choice.is-featured:focus-visible { outline-color: var(--tfb-sage-deep
 
 /* Welcome page: start a new package when this browser has someone else's saved one */
 .tfb-welcome-foot .tfb-start-fresh { display: block; margin-top: 0.75rem; padding: 0.25rem 0; }
+
+/* Summary: leave a message */
+.tfb-msg { margin-top: 2.5rem; }
+.tfb-msg .tfb-title { margin: 0 0 0.75rem; }
+.tfb-msg .tfb-lede { margin: 0 0 1.25rem; }
+.tfb-msg-form { display: grid; gap: 0.75rem; justify-items: start; }
+.tfb-msg-form[hidden], .tfb-msg [hidden] { display: none; }
+.tfb-textarea { display: block; min-height: 10rem; padding: 0.9rem 1rem; line-height: 1.45; resize: vertical; }
+.tfb-textarea::placeholder { color: var(--tfb-body); opacity: 0.85; }
+.tfb-msg .tfb-sent { text-align: left; }
+.tfb-msg-form + .tfb-sent { margin-top: 0.75rem; }
+.tfb-msg .tfb-text-btn { margin-top: 0.6rem; }
+.tfb-msg .tfb-next-label { margin-bottom: 0.7rem; }

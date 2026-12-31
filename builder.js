@@ -158,19 +158,14 @@
       title: 'Here’s your package',
       send: 'Still nothing? Email me another copy',
       sendFirst: 'Email me my package',
-      orEyebrow: 'Or',
-      bookTitle: 'Book now',
-      bookDesc: 'Skip the call and lock in your date. Your contract and invoice come straight to you.',
-      bookButton: 'Book my date',
-      bookButtonHover: 'Let’s do this',
-      callDesc: 'A relaxed video call to talk through your package and your day. Pick a time below, and your package is emailed to you and to me as soon as you book.',
-      readyNote: 'Wonderful. I’ll send your contract and invoice to {email}, so you can lock in your date.',
+      callDesc: 'A relaxed video call to talk through your package and your day. Pick a time below, and I’ll have your package in front of me when we talk.',
       remove: 'Remove {item}',
       removeAsk: 'Remove {item} from your package?',
       removeYes: 'Yes, remove',
       removeNo: 'Keep it',
       removed: '{item} removed.',
       undo: 'Undo',
+      autoNote: 'Your package and details came to me automatically, so there’s nothing you need to send.',
       sentNote: 'A copy of your package is on its way to {email}. You can expect it within about 5 minutes, with any changes you make before then. Don’t see it? Check your spam or promotions folder.',
       resentNote: 'Sent another copy to {email}.',
       bookedNote: 'You’re booked. Your package is on its way to {email}, and I have a copy too. I can’t wait to talk.',
@@ -190,6 +185,18 @@
       nextEyebrow: 'Next step',
       calTitle: 'Book your meet and greet',
       calFrame: 'Schedule a meet and greet',
+      // A note to you, near the end of the page: emailed to you and kept in your Sheet.
+      msgEyebrow: 'Leave me a message',
+      msgTitle: 'Tell me all about it!',
+      msgDesc: 'Your story, your ideas, any questions. It comes straight to me, and I’ll write you back.',
+      msgHint: 'Tell me all about you two, how you met, your proposal story, what you’re planning, give me all of it! :)',
+      msgHintOther: 'Tell me what you’re planning, what you’re picturing, any questions you have, give me all of it! :)',
+      msgButton: 'Send message',
+      msgSending: 'Sending…',
+      msgSent: 'Thank you! Your message is on its way to me. I’ll write you back at {email}.',
+      msgAnother: 'Send another message',
+      msgEmpty: 'Please write a message first.',
+      msgError: 'Your message didn’t go through. Please try again, or email me at hello@twinflamesphotofilm.com.',
       exit: 'Want to change something? Adjust your package anytime. Your answers are saved.',
       adjust: 'Adjust my package',
       backToPackage: 'Back to my package'
@@ -270,6 +277,7 @@
   }
   // Someone else on the same computer: clears the saved package and begins again on the welcome page.
   function startFresh() {
+    messageDraft = ''; messageSent = false;
     clearTimeout(autoTimer); autoEmail = null; sentThisVisit = null;
     forget();
     state = Object.assign({}, defaults);
@@ -998,7 +1006,7 @@
         }
 
         // Their package is emailed to them (and you) as soon as they see it, and again whenever it changes.
-        // The Google script sends the emails. Booking the call or Book now also sends one, with its own message.
+        // The Google script sends the emails. Booking the call also sends one, with its own message.
         var resent = false;
         function statusText() { return fill(resent ? S.resentNote : S.sentNote, { email: email }); }
         var willSend = canEmail && sig !== state.emailedSig;
@@ -1022,29 +1030,20 @@
         var sendLink = canEmail ? h('button', { type: 'button', class: 'tfb-text-btn tfb-send-again', text: status.hidden ? S.sendFirst : S.send,
           onclick: function () { sendNow('send'); } }) : null;
 
-        // Step 2 (meet and greet) and step 3 (book now) each say so once done, right where they acted.
+        // Step 2 (meet and greet) says so once booked, right under the calendar.
         var callNote = h('p', { class: 'tfb-sent tfb-done-note', role: 'status', text: fill(S.bookedNote, { email: email }), hidden: !state.callBooked });
-        var readyNote = h('p', { class: 'tfb-sent tfb-done-note', role: 'status', text: fill(S.readyNote, { email: email }), hidden: !state.readyToBook });
-        var bookBtn = button(S.bookButton, S.bookButtonHover, { type: 'button', class: 'tfb-btn tfb-book-btn', hidden: state.readyToBook,
-          onclick: function () {
-            track('next_step_chosen', { choice: 'book' });
-            sendNow('ready');
-            if (cfg.bookNowUrl) window.location.href = cfg.bookNowUrl;
-          } });
 
-        // how: 'booked' (Calendly), 'ready' (book without a call) or 'send' (another copy, on request).
+        // how: 'booked' (Calendly) or 'send' (another copy, on request).
         function sendNow(how) {
           if (autoEmail && how !== 'send') { clearTimeout(autoTimer); autoEmail = null; } // the booking email covers it
-          setState(how === 'booked' ? { callBooked: true, readyToBook: false, packageSent: true, emailedSig: sig }
-                 : how === 'ready' ? { readyToBook: true, packageSent: true, emailedSig: sig } : { packageSent: true });
+          setState(how === 'booked' ? { callBooked: true, readyToBook: false, packageSent: true, emailedSig: sig } : { packageSent: true });
           if (how === 'send' && autoEmail) { // it hadn't gone out yet: send it now rather than twice
             flushAutoEmail(); resent = true; status.textContent = statusText(); status.hidden = false; return;
           }
-          track(how === 'booked' ? 'call_booked' : how === 'ready' ? 'ready_to_book' : 'package_sent', { total: est.total },
+          track(how === 'booked' ? 'call_booked' : 'package_sent', { total: est.total },
                 { summary: emailSummary() });
           if (how === 'send') { resent = true; status.textContent = statusText(); status.hidden = false; return; }
-          if (how === 'booked') { callNote.hidden = false; readyNote.hidden = true; bookBtn.hidden = false; if (bookSection) bookSection.hidden = true; }
-          if (how === 'ready') { readyNote.hidden = false; bookBtn.hidden = true; readyNote.setAttribute('tabindex', '-1'); readyNote.focus({ preventScroll: true }); }
+          callNote.hidden = false;
           if (sendLink && sendLink.parentNode) sendLink.parentNode.removeChild(sendLink);
         }
         onCalendlyBooked = function () { sendNow('booked'); };
@@ -1060,7 +1059,8 @@
             ])
           ]);
         }
-        var showUpdate = state.bookedBefore && !state.callBooked;
+        // readyToBook: chose Book now here back when the page offered it.
+        var showUpdate = (state.bookedBefore || state.readyToBook) && !state.callBooked;
         // Step 2: the meet and greet, with the calendar open right away.
         var callSection = showUpdate ? updateSection() : h('section', { class: 'tfb-cal', id: 'tfb-next-step', 'aria-labelledby': 'tfb-cal-title' }, [
           numberedHead('2', S.nextEyebrow, h('h2', { class: 'tfb-title', id: 'tfb-cal-title', text: S.calTitle }),
@@ -1068,18 +1068,13 @@
           calendlyFrame(names, state.email),
           callNote
         ]);
-        // Step 3: book now, further down for couples ready to skip the call.
-        var bookSection = showUpdate ? null : h('section', { class: 'tfb-cal tfb-book', 'aria-labelledby': 'tfb-book-title', hidden: state.callBooked }, [
-          numberedHead('3', S.orEyebrow, h('h2', { class: 'tfb-title', id: 'tfb-book-title', text: S.bookTitle }),
-            h('div', null, [h('p', { class: 'tfb-lede', text: S.bookDesc }), bookBtn, readyNote]))
-        ]);
-
         if (!refreshing) track('package_viewed', { total: est.total, coverage: state.coverage, hours: (E.packageFor(cfg, state) || {}).hours, eventType: state.eventType || 'wedding' });
 
         return h('div', { class: 'tfb-summary' }, [
           numberedHead('1', S.doneEyebrow, h('h2', { class: 'tfb-title', tabindex: '-1', text: S.title }),
             h('div', null, [
               intro ? h('p', { class: 'tfb-lede tfb-summary-intro', text: intro + '.' }) : null,
+              h('p', { class: 'tfb-sent', text: S.autoNote }),
               status,
               sendLink
             ])),
@@ -1098,7 +1093,7 @@
               bullets(notes.map(function (n) { return h('p', { text: n }); }))]) : null
           ]),
           callSection,
-          bookSection,
+          messageSection(),
           h('div', { class: 'tfb-exit' }, [
             h('p', { text: S.exit }),
             h('button', { type: 'button', class: 'tfb-link-btn', text: S.adjust, onclick: function () { show('coverage', -1); } })
@@ -1196,6 +1191,74 @@
       h('div', { class: 'tfb-num-head-titles' }, [h('p', { class: 'tfb-next-label', text: label }), title]),
       below ? h('div', { class: 'tfb-num-head-below' }, [below]) : null
     ]);
+  }
+
+  // ---------- A message to you ----------
+  // Sent on its own (not with the activity reports), so the page only says it was sent once the script
+  // confirms it. What they typed is kept if the summary redraws or the send fails.
+  var messageDraft = '', messageSent = false;
+  var MESSAGE_MAX = 3000;
+  function messageSection() {
+    var S = COPY.summary, id = nextId('msg'), sending = false;
+    var couple = /^(wedding|elopement|engagement)?$/.test(state.eventType || '');
+    var box = h('textarea', { class: 'tfb-input tfb-textarea', id: id, rows: '6', maxlength: String(MESSAGE_MAX),
+      placeholder: couple ? S.msgHint : S.msgHintOther, 'aria-labelledby': 'tfb-msg-title', 'aria-describedby': id + '-err' });
+    box.value = messageDraft;
+    var err = h('p', { class: 'tfb-field-error', id: id + '-err', role: 'alert', hidden: true });
+    var send = button(S.msgButton, S.msgButton, { type: 'submit' });
+    var form = h('form', { class: 'tfb-msg-form', novalidate: true, hidden: messageSent, onsubmit: function (e) {
+      e.preventDefault();
+      if (sending) return;
+      var text = box.value.trim();
+      if (!text) { fail(S.msgEmpty); return; }
+      sending = true; send.disabled = true; err.hidden = true;
+      box.removeAttribute('aria-invalid');
+      status.textContent = S.msgSending; status.hidden = false;
+      sendMessage(text).then(function (ok) {
+        sending = false; send.disabled = false;
+        if (!ok) { status.hidden = true; fail(S.msgError); return; }
+        messageDraft = ''; box.value = ''; messageSent = true;
+        track('message_sent', {});
+        done();
+        // The summary may have been redrawn while this was sending: show it there too.
+        if (!wrap.isConnected) refreshMessage();
+      });
+    } }, [box, err, send]);
+    var status = h('p', { class: 'tfb-sent tfb-msg-status', role: 'status', hidden: !messageSent, text: messageSent ? sentText() : '' });
+    var another = h('button', { type: 'button', class: 'tfb-text-btn', text: S.msgAnother, hidden: !messageSent, onclick: function () {
+      messageSent = false; form.hidden = false; status.hidden = true; another.hidden = true; box.focus();
+    } });
+    box.addEventListener('input', function () { messageDraft = box.value; if (!err.hidden) { err.hidden = true; box.removeAttribute('aria-invalid'); } });
+    function sentText() { return fill(S.msgSent, { email: (state.email || '').trim() }); }
+    function fail(msg) { err.textContent = msg; err.hidden = false; box.setAttribute('aria-invalid', 'true'); box.focus({ preventScroll: true }); }
+    function done() { form.hidden = true; status.textContent = sentText(); status.hidden = false; another.hidden = false; }
+    var wrap = h('section', { class: 'tfb-cal tfb-msg', 'aria-labelledby': 'tfb-msg-title' }, [
+      h('p', { class: 'tfb-next-label', text: S.msgEyebrow }),
+      h('h2', { class: 'tfb-title', id: 'tfb-msg-title', text: S.msgTitle }),
+      h('p', { class: 'tfb-lede', text: S.msgDesc }),
+      form, status, another
+    ]);
+    return wrap;
+  }
+  function refreshMessage() {
+    var old = stage && stage.querySelector('.tfb-msg');
+    if (old) old.parentNode.replaceChild(messageSection(), old);
+  }
+  // Resolves true only when the script says it has the message.
+  function sendMessage(text) {
+    // Local testing without a real couple's link: shows the thank you, sends nothing.
+    if (!state.inquiryKey && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return Promise.resolve(true);
+    if (!cfg.activityUrl) return Promise.resolve(false);
+    var est = E.estimate(cfg, state);
+    return fetch(cfg.activityUrl, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({
+      type: 'message', key: state.inquiryKey, session: SESSION_ID, test: DEV, message: text,
+      name1: state.name1, name2: state.name2, email: state.email, date: state.weddingDate, location: state.location,
+      eventLabel: state.eventType ? E.eventType(cfg, state).label : '', total: est.total, plusTravel: est.plusTravel,
+      lines: est.lines.map(function (l) { return { label: l.label, amount: l.amount, quoted: !!l.quoted }; })
+    }) })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (a) { return !!(a && a.ok); })
+      .catch(function () { return false; });
   }
 
   // ---------- Their details ----------

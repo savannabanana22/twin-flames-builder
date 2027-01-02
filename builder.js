@@ -64,8 +64,8 @@
       stepsTitle: 'How it works',
       steps: [
         ['Build your package', 'Choose your coverage and watch your estimate update as you go.'],
-        ['Book a Meet & Greet', 'Pick a time for a relaxed video call to talk it all through.'],
-        ['Get your package', 'As soon as you book, your package lands in your inbox, and mine.']
+        ['Get your package', 'Your package lands in your inbox, and mine, as soon as you finish building it.'],
+        ['Book a Meet & Greet', 'Pick a time for a relaxed video call to talk it all through.']
       ],
       hello: 'Hi {names}. ',
       startFresh: 'Not your package? Start a new one',

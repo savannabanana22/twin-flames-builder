@@ -64,7 +64,7 @@
       stepsTitle: 'How it works',
       steps: [
         ['Build your package', 'Choose your coverage and watch your estimate update as you go.'],
-        ['Book a meet and greet', 'Pick a time for a relaxed video call to talk it all through.'],
+        ['Book a Meet & Greet', 'Pick a time for a relaxed video call to talk it all through.'],
         ['Get your package', 'As soon as you book, your package lands in your inbox, and mine.']
       ],
       hello: 'Hi {names}. ',
@@ -170,7 +170,7 @@
       resentNote: 'Sent another copy to {email}.',
       bookedNote: 'You’re booked. Your package is on its way to {email}, and I have a copy too. I can’t wait to talk.',
       // Coming back from their email after booking: save changes without booking again.
-      updateCallTitle: 'Your meet and greet is booked',
+      updateCallTitle: 'Your Meet & Greet is booked',
       updateCallText: 'Any changes you make are saved and emailed to you, and I’ll see them too. Your meeting time stays the same.',
       updateCallTime: 'Need a new time, or need to cancel? Use the link in your calendar invite email.',
       updateBookTitle: 'Your date is on its way',
@@ -183,8 +183,8 @@
       payTravel: 'Travel is added once it’s quoted.',
       doneEyebrow: 'Your estimate',
       nextEyebrow: 'Next step',
-      calTitle: 'Book your meet and greet',
-      calFrame: 'Schedule a meet and greet',
+      calTitle: 'Book your Meet & Greet',
+      calFrame: 'Schedule a Meet & Greet',
       // A note to you, near the end of the page: emailed to you and kept in your Sheet.
       msgEyebrow: 'Leave me a message',
       msgTitle: 'Tell me all about it!',
@@ -578,6 +578,12 @@
     return form;
   }
 
+  // Albums are named for what they're planning: {album} and {Album} in the price list's album notes.
+  function albumText(t) {
+    var a = E.eventType(cfg, state).album || 'wedding album';
+    return t.replace(/\{album\}/g, a).replace(/\{Album\}/g, a.charAt(0).toUpperCase() + a.slice(1));
+  }
+
   // ---------- Steps ----------
   var STEPS = [
     {
@@ -757,7 +763,7 @@
           var c = cfg.collections[id];
           var base = E.estimate(cfg, { collection: id, coverage: state.coverage });
           var desc = c.covers;
-          if (base.albumCredit) desc += ' ' + cfg.albums.optionNote.replace('${amount}', E.formatUSD(base.albumCredit));
+          if (base.albumCredit) desc += ' ' + albumText(cfg.albums.optionNote).replace('${amount}', E.formatUSD(base.albumCredit));
           // No prices here: the estimate below updates as soon as they choose.
           return {
             value: id,
@@ -780,39 +786,9 @@
       }
     },
     {
-      id: 'extras',
-      label: COPY.extras.eyebrow,
-      progress: 6,
-      render: function () {
-        var c = E.packageFor(cfg, state) || {};
-        var keys = E.extrasFor(cfg, state.coverage, c);
-        function extraDesc(k) { return (E.isSession(cfg, state) && (cfg.session.extrasDesc || {})[k]) || cfg.extras[k].desc; }
-        var checks = keys.filter(function (k) { return k === 'filmPhotography'; }).map(function (k) {
-          return { value: k, label: cfg.extras[k].label, desc: extraDesc(k), price: plus(c[k]) };
-        });
-        var body = [];
-        if (checks.length) {
-          body.push(checkGroup('extras', COPY.extras.title, checks,
-            function (k) { return !!state[k]; },
-            function (k, on) { var patch = {}; patch[k] = on; setState(patch); }));
-        }
-        var team = keys.filter(function (k) { return k !== 'filmPhotography'; });
-        if (team.length) {
-          body.push(h('div', { class: 'tfb-options' }, team.map(function (k) {
-            var x = cfg.extras[k];
-            return qtyCard(k, x.label, extraDesc(k), plus(c[k]) + COPY.each, E.teamCount(state[k]), cfg.maxTeam || 3, function (n) {
-              var patch = {}; patch[k] = n; setState(patch);
-            });
-          })));
-        }
-        var intro = ((E.isSession(cfg, state) ? cfg.session.extrasIntro : cfg.extrasIntro) || {})[state.coverage] || COPY.extras.lede;
-        return stepForm('extras', COPY.extras.title, intro, body);
-      }
-    },
-    {
       id: 'film',
       label: COPY.film.eyebrow,
-      progress: 7,
+      progress: 6,
       skip: function (s) { return !E.includesVideo(s) || E.isSession(cfg, s); },
       render: function () {
         var options = Object.keys(cfg.films).map(function (id) {
@@ -830,7 +806,7 @@
     {
       id: 'edits',
       label: COPY.edits.eyebrow,
-      progress: 8,
+      progress: 7,
       skip: function (s) { return !E.includesVideo(s) || E.isSession(cfg, s); },
       render: function () {
         var all = Object.keys(cfg.edits);
@@ -873,6 +849,36 @@
           });
         drawOffer();
         return stepForm('edits', COPY.edits.title, COPY.edits.lede, [group, offer]);
+      }
+    },
+    {
+      id: 'extras',
+      label: COPY.extras.eyebrow,
+      progress: 8,
+      render: function () {
+        var c = E.packageFor(cfg, state) || {};
+        var keys = E.extrasFor(cfg, state.coverage, c);
+        function extraDesc(k) { return (E.isSession(cfg, state) && (cfg.session.extrasDesc || {})[k]) || cfg.extras[k].desc; }
+        var checks = keys.filter(function (k) { return k === 'filmPhotography'; }).map(function (k) {
+          return { value: k, label: cfg.extras[k].label, desc: extraDesc(k), price: plus(c[k]) };
+        });
+        var body = [];
+        if (checks.length) {
+          body.push(checkGroup('extras', COPY.extras.title, checks,
+            function (k) { return !!state[k]; },
+            function (k, on) { var patch = {}; patch[k] = on; setState(patch); }));
+        }
+        var team = keys.filter(function (k) { return k !== 'filmPhotography'; });
+        if (team.length) {
+          body.push(h('div', { class: 'tfb-options' }, team.map(function (k) {
+            var x = cfg.extras[k];
+            return qtyCard(k, x.label, extraDesc(k), plus(c[k]) + COPY.each, E.teamCount(state[k]), cfg.maxTeam || 3, function (n) {
+              var patch = {}; patch[k] = n; setState(patch);
+            });
+          })));
+        }
+        var intro = ((E.isSession(cfg, state) ? cfg.session.extrasIntro : cfg.extrasIntro) || {})[state.coverage] || COPY.extras.lede;
+        return stepForm('extras', COPY.extras.title, intro, body);
       }
     },
     {
@@ -967,8 +973,8 @@
         // Album notes and payment lines as plain text: shown here and sent in the package email.
         function noteTexts(e) {
           var n = [];
-          if (e.albumCredit) n.push(cfg.albums.creditNote.replace('${amount}', E.formatUSD(e.albumCredit)));
-          if (E.includesPhoto(state)) n.push(cfg.albums.shopNote);
+          if (e.albumCredit) n.push(albumText(cfg.albums.creditNote).replace('${amount}', E.formatUSD(e.albumCredit)));
+          if (E.includesPhoto(state)) n.push(albumText(cfg.albums.shopNote));
           return n;
         }
         function payTexts(e) {
@@ -993,7 +999,7 @@
               return { label: l.label, detail: l.detail || '', amount: l.quoted ? COPY.quoted : l.amount === 0 ? COPY.included : E.formatUSD(l.amount) };
             }),
             total: E.formatUSD(e.total), plusTravel: e.plusTravel ? cfg.travel.plusTravel : '',
-            estimateNote: S.estimateNote, pay: payTexts(e), albumsTitle: cfg.albums.title, albums: noteTexts(e)
+            estimateNote: S.estimateNote, pay: payTexts(e), albumsTitle: albumText(cfg.albums.title), albums: noteTexts(e)
           };
         }
         var notes = noteTexts(est);
@@ -1089,7 +1095,7 @@
           h('p', { class: 'tfb-fine', text: S.estimateNote }),
           h('div', { class: 'tfb-info' }, [
             h('div', { class: 'tfb-info-box' }, [h('h3', { class: 'tfb-info-title', text: S.payTitle }), bullets(pay)]),
-            notes.length ? h('div', { class: 'tfb-info-box' }, [h('h3', { class: 'tfb-info-title', text: cfg.albums.title }),
+            notes.length ? h('div', { class: 'tfb-info-box' }, [h('h3', { class: 'tfb-info-title', text: albumText(cfg.albums.title) }),
               bullets(notes.map(function (n) { return h('p', { text: n }); }))]) : null
           ]),
           callSection,
@@ -1102,7 +1108,7 @@
       }
     }
   ];
-  var TOTAL_PROGRESS = 10; // celebration, about, coverage, budget, hours, extras, film, add ons, travel, summary
+  var TOTAL_PROGRESS = 10; // celebration, about, coverage, budget, hours, film, add ons, extras, travel, summary
 
   // The three steps, shown on the welcome screen. `current` marks where they are.
   function stepList(current) {
@@ -1253,7 +1259,7 @@
     return fetch(cfg.activityUrl, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({
       type: 'message', key: state.inquiryKey, session: SESSION_ID, test: DEV, message: text,
       name1: state.name1, name2: state.name2, email: state.email, date: state.weddingDate, location: state.location,
-      eventLabel: state.eventType ? E.eventType(cfg, state).label : '', total: est.total, plusTravel: est.plusTravel,
+      eventLabel: state.eventType ? E.eventType(cfg, state).label : '', heardLabel: heardLabel(), total: est.total, plusTravel: est.plusTravel,
       lines: est.lines.map(function (l) { return { label: l.label, amount: l.amount, quoted: !!l.quoted }; })
     }) })
       .then(function (r) { return r.ok ? r.json() : null; })

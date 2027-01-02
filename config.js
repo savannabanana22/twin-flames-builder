@@ -59,14 +59,15 @@ window.TF_BUILDER_CONFIG = {
 
   // What they're planning: the first question. pricing 'wedding' uses the collections above,
   // 'session' uses the session below. noun fills in phrases like "Wedding date" and "Where is your session?".
+  // album fills in {album} in the albums notes further down.
   eventTypes: [
-    { id: 'wedding',    label: 'Wedding',           noun: 'wedding',     pricing: 'wedding' },
-    { id: 'elopement',  label: 'Elopement',         noun: 'elopement',   pricing: 'wedding' },
-    { id: 'engagement', label: 'Engagement session', noun: 'session',    pricing: 'session', short: 'Engagement' },
-    { id: 'couples',    label: 'Couples portraits', noun: 'session',     pricing: 'session', short: 'Couples' },
-    { id: 'family',     label: 'Family session',    noun: 'session',     pricing: 'session', short: 'Family' },
-    { id: 'proposal',   label: 'Proposal',          noun: 'proposal',    pricing: 'session', short: 'Proposal' },
-    { id: 'vowrenewal', label: 'Vow renewal',       noun: 'vow renewal', pricing: 'session', short: 'Vow renewal' }
+    { id: 'wedding',    label: 'Wedding',           noun: 'wedding',     pricing: 'wedding', album: 'wedding album' },
+    { id: 'elopement',  label: 'Elopement',         noun: 'elopement',   pricing: 'wedding', album: 'elopement album' },
+    { id: 'engagement', label: 'Engagement session', noun: 'session',    pricing: 'session', short: 'Engagement', album: 'engagement album' },
+    { id: 'couples',    label: 'Couples portraits', noun: 'session',     pricing: 'session', short: 'Couples', album: 'portrait album' },
+    { id: 'family',     label: 'Family session',    noun: 'session',     pricing: 'session', short: 'Family', album: 'family album' },
+    { id: 'proposal',   label: 'Proposal',          noun: 'proposal',    pricing: 'session', short: 'Proposal', album: 'proposal album' },
+    { id: 'vowrenewal', label: 'Vow renewal',       noun: 'vow renewal', pricing: 'session', short: 'Vow renewal', album: 'vow renewal album' }
   ],
 
   // Portrait sessions, proposals and vow renewals: up to two hours, one price, no hours or budget question.
@@ -225,10 +226,10 @@ window.TF_BUILDER_CONFIG = {
   },
 
   albums: {
-    title: 'Heirloom albums',
-    shopNote: 'Heirloom albums start at $150. When you receive your gallery, you’ll get access to them in the Twin Flames Print Shop, along with prints, greeting cards, USB drives and more.',
-    creditNote: 'Your package currently includes a ${amount} credit toward your heirloom album.', // on the summary
-    optionNote: 'Includes a ${amount} credit toward your heirloom album.' // on the hours choice; ${amount} comes from the collection
+    title: '{Album}s',
+    shopNote: '{Album}s start at $150. When you receive your gallery, you’ll get access to them in the Twin Flames Print Shop, along with prints, greeting cards, USB drives and more.',
+    creditNote: 'Your package currently includes a ${amount} credit toward your {album}.', // on the summary
+    optionNote: 'Includes a ${amount} credit toward your {album}.' // on the hours choice; ${amount} comes from the collection
   },
 
   payment: {
